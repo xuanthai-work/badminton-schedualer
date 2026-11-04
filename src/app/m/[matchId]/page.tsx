@@ -197,7 +197,19 @@ export default function PublicMatchPage() {
           throw new Error(t("publicMatch.errDuplicateName"));
         }
         if (rpcError.message?.includes("unauthorized_guest")) {
-          throw new Error(t("publicMatch.errUnauthorizedGuest"));
+          // This device is holding an identity it cannot prove it owns
+          // (no valid secret) — e.g. it was mis-assigned someone else's.
+          // Release it so the user can register under their real name.
+          try {
+            window.localStorage.removeItem(IDENTITY_KEY);
+          } catch {
+            /* ignore */
+          }
+          setIdentity(null);
+          setError("");
+          triggerHaptic("warning");
+          await load();
+          return;
         }
         throw new Error(rpcError.message);
       }
@@ -384,8 +396,9 @@ export default function PublicMatchPage() {
                   guests={yesGuests}
                   selectedId={activeGuest?.guestId ?? null}
                   onSelect={(guest) => {
+                    // Viewing someone's VietQR is display-only: never overwrite
+                    // the identity stored on this device with theirs.
                     setSelectedGuestId(guest.guestId);
-                    saveIdentity({ id: guest.guestId, name: guest.name });
                     setShowListManual(false);
                   }}
                 />
