@@ -6,8 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint",
-    "watch:task": "powershell -ExecutionPolicy Bypass -File ./scripts/watch-and-inject.ps1"
+    "lint": "eslint"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.106.2",
