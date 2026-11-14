@@ -2,16 +2,16 @@
 
 import { useI18n } from "@/lib/i18n";
 import InitialAvatar from "@/components/InitialAvatar";
-import type { PublicGuest } from "./usePublicMatch";
+import type { MatchGuest } from "@/lib/types";
 
 export default function ClosedMatchGuestList({
   guests,
   selectedId,
   onSelect,
 }: {
-  guests: PublicGuest[];
+  guests: MatchGuest[];
   selectedId: string | null;
-  onSelect: (guest: PublicGuest) => void;
+  onSelect: (guest: MatchGuest) => void;
 }) {
   const { t } = useI18n();
   return (

@@ -26,3 +26,20 @@ export type MatchExpense = {
   totalAmount: number;
   feePerPerson: number;
 };
+
+export type HostMatch = MatchBase & { createdBy: string | null };
+
+export type Payee = {
+  name: string | null;
+  bankId: string | null;
+  bankAccount: string | null;
+  bankAccountName: string | null;
+};
+
+export type PublicMatchData = {
+  match: MatchBase;
+  guests: MatchGuest[];
+  expense: MatchExpense | null;
+  payee: Payee | null;
+};
+

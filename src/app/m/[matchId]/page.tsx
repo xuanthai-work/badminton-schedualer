@@ -10,7 +10,6 @@ import {
   Lock,
   MapPin,
 } from "lucide-react";
-import { supabase } from "@/lib/supabaseClient";
 import { useI18n } from "@/lib/i18n";
 import { triggerHaptic } from "@/lib/haptics";
 import MapsPreview from "@/components/MapsPreview";
@@ -22,6 +21,8 @@ import GuestPayment from "./GuestPayment";
 import NameDialog from "./NameDialog";
 import usePublicMatch from "./usePublicMatch";
 import useGuestIdentity, { newGuestId } from "./useGuestIdentity";
+import { guestRsvp } from "@/lib/api/guest";
+import { hasErrorCode } from "@/lib/api/errors";
 
 export default function PublicMatchPage() {
   const params = useParams<{ matchId: string }>();
@@ -45,27 +46,26 @@ export default function PublicMatchPage() {
     setBusy(true);
     setError("");
     try {
-      const { data: result, error: rpcError } = await supabase.rpc(
-        "guest_rsvp",
-        {
-          p_match_id: matchId,
-          p_guest_id: id,
-          p_name: name,
-          p_status: status,
-          p_secret: identity?.secret ?? null,
-        }
-      );
-      if (rpcError) {
-        if (rpcError.message?.includes("match_full")) {
+      let result: unknown;
+      try {
+        result = await guestRsvp({
+          matchId: matchId ?? "",
+          guestId: id,
+          name,
+          status,
+          secret: identity?.secret ?? null,
+        });
+      } catch (err) {
+        if (hasErrorCode(err, "match_full")) {
           throw new Error(t("publicMatch.matchFullError"));
         }
-        if (rpcError.message?.includes("registration_locked")) {
+        if (hasErrorCode(err, "registration_locked")) {
           throw new Error(t("publicMatch.errRegistrationLocked"));
         }
-        if (rpcError.message?.includes("duplicate_name")) {
+        if (hasErrorCode(err, "duplicate_name")) {
           throw new Error(t("publicMatch.errDuplicateName"));
         }
-        if (rpcError.message?.includes("unauthorized_guest")) {
+        if (hasErrorCode(err, "unauthorized_guest")) {
           // This device is holding an identity it cannot prove it owns
           // (no valid secret) — e.g. it was mis-assigned someone else's.
           // Release it so the user can register under their real name.
@@ -75,7 +75,7 @@ export default function PublicMatchPage() {
           await load();
           return;
         }
-        throw new Error(rpcError.message);
+        throw err;
       }
       // Persist the server-issued secret so later edits/payments are authorized.
       if (result && typeof result === "object" && "secret" in result) {

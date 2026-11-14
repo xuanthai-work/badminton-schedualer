@@ -14,7 +14,6 @@ import {
   Share2,
   UnlockKeyhole,
 } from "lucide-react";
-import { supabase } from "@/lib/supabaseClient";
 import { useI18n } from "@/lib/i18n";
 import { triggerHaptic } from "@/lib/haptics";
 import BottomNav from "@/components/BottomNav";
@@ -36,6 +35,15 @@ import {
   extractBillPath,
 } from "@/lib/courtBill";
 import type { MatchGuest } from "@/lib/types";
+import { settleMatch } from "@/lib/api/expense";
+import {
+  confirmGuestPayment,
+  hostRemoveGuest,
+  hostAddGuest,
+} from "@/lib/api/guest";
+import { setRsvpLocked, setCourtBillUrl } from "@/lib/api/match";
+import { uploadPublicFile, removeStorageObject } from "@/lib/api/storage";
+import { hasErrorCode } from "@/lib/api/errors";
 
 type Guest = MatchGuest;
 
@@ -102,22 +110,12 @@ export default function MatchDetailPage() {
         throw new Error(t("match.errNegativeFee"));
       }
 
-      const { data, error: rpcError } = await supabase.rpc("settle_match", {
-        target_match_id: matchId,
-        court,
-        shuttle,
-      });
-      if (rpcError) throw new Error(rpcError.message);
-
-      const result = data as {
-        attendees?: number;
-        fee_per_person?: number;
-      } | null;
+      const result = await settleMatch(matchId, court, shuttle);
       if (result) {
         setSettleMsg(
           t("match.settledMsg", {
             count: result.attendees ?? 0,
-            amount: formatVnd(result.fee_per_person ?? 0),
+            amount: formatVnd(result.feePerPerson ?? 0),
           })
         );
       } else {
@@ -139,12 +137,7 @@ export default function MatchDetailPage() {
     setPayBusy(guestId);
     setError("");
     try {
-      const { error: rpcError } = await supabase.rpc("confirm_guest_payment", {
-        p_match_id: matchId,
-        p_guest_id: guestId,
-        p_confirmed: confirmed,
-      });
-      if (rpcError) throw new Error(rpcError.message);
+      await confirmGuestPayment(matchId, guestId, confirmed);
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : t("match.errConfirmGuest"));
@@ -154,15 +147,11 @@ export default function MatchDetailPage() {
   };
 
   const handleRemoveGuest = async () => {
-    if (!guestToDelete) return;
+    if (!guestToDelete || !matchId) return;
     setDeleting(true);
     setError("");
     try {
-      const { error: rpcError } = await supabase.rpc("host_remove_guest", {
-        p_match_id: matchId,
-        p_guest_id: guestToDelete.guestId,
-      });
-      if (rpcError) throw new Error(rpcError.message);
+      await hostRemoveGuest(matchId, guestToDelete.guestId);
       setGuestToDelete(null);
       await load();
     } catch (err) {
@@ -193,18 +182,16 @@ export default function MatchDetailPage() {
     setAddingGuest(true);
     setError("");
     try {
-      const { error: rpcError } = await supabase.rpc("host_add_guest", {
-        p_match_id: matchId,
-        p_name: name,
-      });
-      if (rpcError) {
-        if (rpcError.message?.includes("match_full")) {
+      try {
+        await hostAddGuest(matchId, name);
+      } catch (err) {
+        if (hasErrorCode(err, "match_full")) {
           throw new Error(t("publicMatch.matchFullError"));
         }
-        if (rpcError.message?.includes("duplicate_name")) {
+        if (hasErrorCode(err, "duplicate_name")) {
           throw new Error(t("match.errDuplicateName"));
         }
-        throw new Error(rpcError.message);
+        throw err;
       }
       triggerHaptic("success");
       setNewGuestName("");
@@ -258,11 +245,7 @@ export default function MatchDetailPage() {
     const nextLocked = !match.rsvpLocked;
     setError("");
     try {
-      const { error: updateError } = await supabase
-        .from("matches")
-        .update({ rsvp_locked: nextLocked })
-        .eq("id", matchId);
-      if (updateError) throw new Error(updateError.message);
+      await setRsvpLocked(matchId, nextLocked);
       triggerHaptic("success");
       setMatch((prev) => (prev ? { ...prev, rsvpLocked: nextLocked } : prev));
     } catch (err) {
@@ -280,7 +263,7 @@ export default function MatchDetailPage() {
   const removeBillObject = (url: string | null | undefined) => {
     if (!url) return;
     const path = extractBillPath(url);
-    if (path) void supabase.storage.from(BILL_BUCKET).remove([path]);
+    if (path) removeStorageObject(BILL_BUCKET, path);
   };
 
   const handleBillFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -306,24 +289,14 @@ export default function MatchDetailPage() {
     setError("");
     try {
       const path = `${userId}/court-bill-${matchId}-${Date.now()}.${ext.slice(1)}`;
-      const { error: uploadError } = await supabase.storage
-        .from(BILL_BUCKET)
-        .upload(path, file, {
-          contentType: file.type,
-          upsert: false,
-          cacheControl: "3600",
-        });
-      if (uploadError) throw new Error(uploadError.message);
+      const url = await uploadPublicFile(BILL_BUCKET, path, file, {
+        contentType: file.type,
+        upsert: false,
+        cacheControl: "3600",
+      });
+      if (!url) throw new Error(t("upload.errNoUrl"));
 
-      const { data } = supabase.storage.from(BILL_BUCKET).getPublicUrl(path);
-      if (!data.publicUrl) throw new Error(t("upload.errNoUrl"));
-      const url = data.publicUrl;
-
-      const { error: updateError } = await supabase
-        .from("matches")
-        .update({ court_bill_url: url })
-        .eq("id", matchId);
-      if (updateError) throw new Error(updateError.message);
+      await setCourtBillUrl(matchId, url);
 
       removeBillObject(match?.courtBillUrl);
       setMatch((prev) => (prev ? { ...prev, courtBillUrl: url } : prev));

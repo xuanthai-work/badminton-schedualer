@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { supabase } from "@/lib/supabaseClient";
+import { fetchPublicMatch } from "@/lib/api/match";
 
 type Props = {
   params: Promise<{ matchId: string }>;
@@ -87,11 +87,9 @@ export async function generateMetadata({
   }
 
   try {
-    const { data: result, error } = await supabase.rpc("get_public_match", {
-      p_match_id: matchId,
-    });
+    const result = await fetchPublicMatch(matchId);
 
-    if (error || !result || !result.match) {
+    if (!result || !result.match) {
       return getFallbackMetadata();
     }
 

@@ -5,8 +5,7 @@ import Image from "next/image";
 import { Check, CheckCircle2, Copy, QrCode } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { bankByCode } from "@/lib/banks";
-import type { PaymentStatus } from "@/lib/types";
-import type { Payee } from "./usePublicMatch";
+import type { PaymentStatus, Payee } from "@/lib/types";
 
 export default function GuestPayment({
   amount,
