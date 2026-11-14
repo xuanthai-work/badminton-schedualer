@@ -49,8 +49,7 @@ Chia task:
 
 Kiểm thử: bộ script Playwright đã dùng ở TASK-68/69/70/71 chạy lại làm hồi quy sau mỗi task.
 
-## Còn tồn sau chuỗi clean code (chờ User quyết)
+## Còn tồn sau chuỗi clean code
 
-- `public/sw.js`: service worker của Web Push (đã gỡ ở TASK-02), không còn nơi đăng ký; có thể xóa.
-- `ImageUpload.tsx`: lỗi tải ảnh còn chuỗi tiếng Việt cứng (bản tiếng Anh vẫn hiện tiếng Việt); User chưa cần sửa.
-
+- `public/sw.js` và tooling workflow OpenCode cũ: đã xóa ở TASK-77 (PASS 2026-11-15).
+- `ImageUpload.tsx`: lỗi tải ảnh còn chuỗi tiếng Việt cứng (bản tiếng Anh vẫn hiện tiếng Việt); User chưa cần sửa vì ít dùng tiếng Anh.
