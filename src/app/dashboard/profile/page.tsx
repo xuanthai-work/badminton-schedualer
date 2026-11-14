@@ -68,10 +68,9 @@ export default function ProfilePage() {
 
             <PasswordSection />
 
-            {/* relative z-10: glass-panel's backdrop-filter creates a stacking
-                context, so without this the next card paints over the open
-                language dropdown. */}
-            <section className="glass-panel relative z-10 rounded-2xl p-5">
+            {/* relative z-20: backdrop-filter creates a stacking context, so dropdown sections
+                use decreasing z-index (30 -> 20 -> 10) so upper dropdowns paint over lower cards. */}
+            <section className="glass-panel relative z-20 rounded-2xl p-5">
               <div className="mb-4 flex items-center gap-2">
                 <Globe size={18} strokeWidth={1.75} className="text-lime-400" />
                 <h2 className="text-base font-semibold">

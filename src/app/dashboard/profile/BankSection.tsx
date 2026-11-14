@@ -66,8 +66,9 @@ export default function BankSection({
   };
 
   return (
-    /* relative z-10 — same stacking-context fix for the bank dropdown. */
-    <section className="glass-panel relative z-10 rounded-2xl p-5">
+    /* relative z-30: backdrop-filter creates a stacking context, so dropdown sections
+       use decreasing z-index (30 -> 20 -> 10) so upper dropdowns paint over lower cards. */
+    <section className="glass-panel relative z-30 rounded-2xl p-5">
       <div className="mb-4 flex items-center gap-2">
         <Landmark
           size={18}
