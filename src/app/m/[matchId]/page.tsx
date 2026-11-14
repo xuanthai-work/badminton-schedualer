@@ -20,41 +20,17 @@ import { bankByCode } from "@/lib/banks";
 import MapsPreview from "@/components/MapsPreview";
 import InitialAvatar from "@/components/InitialAvatar";
 import PullToRefresh from "@/components/PullToRefresh";
+import type { PaymentStatus, MatchBase, MatchGuest, MatchExpense } from "@/lib/types";
 
-type PaymentStatus = "unpaid" | "submitted" | "confirmed";
-
-type PublicMatch = {
-  id: string;
-  title: string;
-  date: string;
-  time: string;
-  endTime: string | null;
-  location: string;
-  locationUrl: string | null;
-  courtBillUrl: string | null;
-  status: "open" | "closed";
-  rsvpLocked: boolean;
-};
-
-type PublicGuest = {
-  guestId: string;
-  name: string;
-  status: "yes" | "no";
-  paymentStatus: PaymentStatus;
-};
+type PublicMatch = MatchBase;
+type PublicGuest = MatchGuest;
+type Expense = MatchExpense;
 
 type Payee = {
   name: string | null;
   bankId: string | null;
   bankAccount: string | null;
   bankAccountName: string | null;
-};
-
-type Expense = {
-  courtFee: number;
-  shuttleFee: number;
-  totalAmount: number;
-  feePerPerson: number;
 };
 
 type PublicData = {

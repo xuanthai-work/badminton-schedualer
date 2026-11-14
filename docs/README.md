@@ -3,7 +3,7 @@
 Thư mục lưu trữ tài liệu kỹ thuật và lịch sử các task đã hoàn thành sau khi vượt qua bước **QA / Technical Audit (PASS)**.
 
 ## Quy tắc ghi nhận
-- Chỉ ghi nhận task vào `docs/tasks/` khi đã được Gemini Audit & QA PASS.
+- Chỉ ghi nhận task vào `docs/tasks/` khi đã được Claude QA PASS.
 - Cập nhật mục **Completed Tasks** bên dưới sau mỗi task được nghiệm thu thành công.
 
 ## Completed Tasks
@@ -75,4 +75,4 @@ Thư mục lưu trữ tài liệu kỹ thuật và lịch sử các task đã ho
 | TASK-63 | Chặn Trùng Tên Người Chơi Trong Cùng Buổi Đánh (Unique Player Names Per Match) | 2026-10-29 | **PASS** | [enforce-unique-guest-name.md](file:///D:/work/Stuff/badminton-schedualer/docs/tasks/enforce-unique-guest-name.md) |
 | TASK-64 | Tối Ưu Hiển Thị Bill Đặt Sân, Sửa Lỗi Thoát Lightbox, Tinh Gọn BottomNav & Fix Che Chữ Status Bar PWA (iOS / iPhone) | 2026-10-31 | **PASS** | [optimize-court-bill-and-pwa-mobile-ux.md](file:///D:/work/Stuff/badminton-schedualer/docs/tasks/optimize-court-bill-and-pwa-mobile-ux.md) |
 | TASK-66 | Sửa Lỗi Cướp Danh Tính Khi Xem QR & Tự Động Giải Phóng Danh Tính Khi Bấm Hủy Đăng Ký | 2026-11-04 | **PASS** | [fix-guest-identity-hijack-and-cancel-recovery.md](file:///D:/work/Stuff/badminton-schedualer/docs/tasks/fix-guest-identity-hijack-and-cancel-recovery.md) |
-
+| TASK-67 | Clean Code: Gom Type Dùng Chung Vào `src/lib/types.ts` & Loại `.remember/` Khỏi ESLint | 2026-11-14 | **PASS** | [shared-types-and-eslint-ignore.md](file:///D:/work/Stuff/badminton-schedualer/docs/tasks/shared-types-and-eslint-ignore.md) |

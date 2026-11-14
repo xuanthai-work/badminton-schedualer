@@ -25,36 +25,11 @@ import MapsPreview from "@/components/MapsPreview";
 import InitialAvatar from "@/components/InitialAvatar";
 import { useConfirm } from "@/components/ConfirmProvider";
 import EditMatchPanel from "./EditMatchPanel";
+import type { PaymentStatus, MatchGuest, MatchBase, MatchExpense } from "@/lib/types";
 
-type Guest = {
-  guestId: string;
-  name: string;
-  status: "yes" | "no";
-  paymentStatus: PaymentStatus;
-};
-
-type Match = {
-  id: string;
-  title: string;
-  date: string;
-  time: string;
-  endTime: string | null;
-  location: string;
-  locationUrl: string | null;
-  courtBillUrl: string | null;
-  status: "open" | "closed";
-  rsvpLocked: boolean;
-  createdBy: string | null;
-};
-
-type Expense = {
-  courtFee: number;
-  shuttleFee: number;
-  totalAmount: number;
-  feePerPerson: number;
-};
-
-type PaymentStatus = "unpaid" | "submitted" | "confirmed";
+type Guest = MatchGuest;
+type Match = MatchBase & { createdBy: string | null };
+type Expense = MatchExpense;
 
 const BILL_BUCKET = "court-bills";
 const BILL_MAX_BYTES = 5 * 1024 * 1024; // 5MB
