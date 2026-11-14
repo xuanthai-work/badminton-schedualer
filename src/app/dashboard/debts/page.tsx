@@ -130,8 +130,6 @@ function LedgerContent() {
     }
   };
 
-  const visible = matches;
-
   return (
     <main className="relative min-h-screen overflow-hidden bg-slate-950 px-6 py-10 pb-28 text-slate-50">
       <div
@@ -156,14 +154,14 @@ function LedgerContent() {
 
           {loading ? (
             <div className="glass-panel h-40 animate-pulse rounded-2xl" />
-          ) : visible.length === 0 ? (
+          ) : matches.length === 0 ? (
             <EmptyState
               icon={ReceiptText}
               message={`${t("ledger.emptyTitle")} — ${t("ledger.emptyDesc")}`}
             />
           ) : (
             <ul className="space-y-3">
-              {visible.map((match) => (
+              {matches.map((match) => (
                 <LedgerMatchCard
                   key={match.matchId}
                   match={match}

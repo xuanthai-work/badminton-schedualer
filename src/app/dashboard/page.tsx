@@ -144,8 +144,6 @@ export default function DashboardPage() {
     }
   };
 
-  const visible = openMatches;
-
   return (
     <main className="relative min-h-screen overflow-hidden bg-slate-950 px-6 py-10 pb-[calc(7rem+env(safe-area-inset-bottom))] text-slate-50">
       <div
@@ -194,13 +192,13 @@ export default function DashboardPage() {
         <section className="space-y-3">
           {loading ? (
             <div className="glass-panel h-32 animate-pulse rounded-2xl" />
-          ) : visible.length === 0 ? (
+          ) : openMatches.length === 0 ? (
             <EmptyState
               icon={CalendarClock}
               message={t("dashboard.emptyMatches")}
             />
           ) : (
-            visible.map((match) => (
+            openMatches.map((match) => (
               <article
                 key={match.id}
                 className="glass-panel rounded-2xl p-4 transition hover:border-lime-500/40"
