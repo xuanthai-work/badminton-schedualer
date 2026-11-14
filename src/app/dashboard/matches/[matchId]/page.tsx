@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Image from "next/image";
 import {
@@ -12,9 +12,7 @@ import {
   MapPin,
   ReceiptText,
   Share2,
-  Trash2,
   UnlockKeyhole,
-  UserPlus,
 } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import { useI18n } from "@/lib/i18n";
@@ -22,28 +20,24 @@ import { triggerHaptic } from "@/lib/haptics";
 import BottomNav from "@/components/BottomNav";
 import PullToRefresh from "@/components/PullToRefresh";
 import MapsPreview from "@/components/MapsPreview";
-import InitialAvatar from "@/components/InitialAvatar";
 import { useConfirm } from "@/components/ConfirmProvider";
+import FeeInput from "@/components/FeeInput";
 import EditMatchPanel from "./EditMatchPanel";
-import type { PaymentStatus, MatchGuest, MatchBase, MatchExpense } from "@/lib/types";
+import ParticipantList from "./ParticipantList";
+import RemoveGuestModal from "./RemoveGuestModal";
+import AddGuestModal from "./AddGuestModal";
+import BillLightbox from "./BillLightbox";
+import useMatchDetail from "./useMatchDetail";
+import {
+  BILL_BUCKET,
+  BILL_MAX_BYTES,
+  BILL_MIME,
+  BILL_EXTS,
+  extractBillPath,
+} from "@/lib/courtBill";
+import type { MatchGuest } from "@/lib/types";
 
 type Guest = MatchGuest;
-type Match = MatchBase & { createdBy: string | null };
-type Expense = MatchExpense;
-
-const BILL_BUCKET = "court-bills";
-const BILL_MAX_BYTES = 5 * 1024 * 1024; // 5MB
-// Only raster images — SVG is rejected (stored-XSS vector).
-const BILL_MIME = ["image/jpeg", "image/png", "image/webp"];
-const BILL_EXTS = [".jpg", ".jpeg", ".png", ".webp"];
-
-/** Pulls the storage path out of a public `/object/public/<bucket>/` URL. */
-function extractBillPath(url: string): string | null {
-  const marker = `/object/public/${BILL_BUCKET}/`;
-  const idx = url.indexOf(marker);
-  if (idx === -1) return null;
-  return url.slice(idx + marker.length) || null;
-}
 
 export default function MatchDetailPage() {
   const router = useRouter();
@@ -52,10 +46,12 @@ export default function MatchDetailPage() {
   const params = useParams<{ matchId: string }>();
   const matchId = params?.matchId;
 
-  const [userId, setUserId] = useState<string | null>(null);
-  const [match, setMatch] = useState<Match | null>(null);
-  const [guests, setGuests] = useState<Guest[]>([]);
-  const [expense, setExpense] = useState<Expense | null>(null);
+  const {
+    userId, match, setMatch, guests, expense,
+    loading, error, setError,
+    courtFee, setCourtFee, shuttleFee, load,
+  } = useMatchDetail(matchId);
+
   const [payBusy, setPayBusy] = useState<string | null>(null);
   const [linkCopied, setLinkCopied] = useState(false);
   const [guestToDelete, setGuestToDelete] = useState<Guest | null>(null);
@@ -64,149 +60,15 @@ export default function MatchDetailPage() {
   const [newGuestName, setNewGuestName] = useState("");
   const [addingGuest, setAddingGuest] = useState(false);
   const [isEditingFee, setIsEditingFee] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
 
-  const [courtFee, setCourtFee] = useState("");
   const [tubePrice, setTubePrice] = useState("");
   const [shuttleCount, setShuttleCount] = useState("");
-  const [shuttleFee, setShuttleFee] = useState("");
   const [settleBusy, setSettleBusy] = useState(false);
   const [settleMsg, setSettleMsg] = useState("");
 
   const billFileRef = useRef<HTMLInputElement>(null);
   const [billBusy, setBillBusy] = useState(false);
   const [showBillLightbox, setShowBillLightbox] = useState(false);
-
-  const load = useCallback(
-    async () => {
-      if (!matchId) return;
-      setError("");
-
-      const { data: matchRow, error: matchError } = await supabase
-        .from("matches")
-        .select(
-          "id, title, match_date, match_time, match_end_time, location, location_url, court_bill_url, status, rsvp_locked, created_by"
-        )
-        .eq("id", matchId)
-        .maybeSingle();
-
-      if (matchError) throw matchError;
-      if (!matchRow) throw new Error(t("match.errNotFound"));
-
-      setMatch({
-        id: matchRow.id,
-        title: matchRow.title ?? t("match.untitled"),
-        date: matchRow.match_date,
-        time: matchRow.match_time,
-        endTime: matchRow.match_end_time ?? null,
-        location: matchRow.location,
-        locationUrl: matchRow.location_url ?? null,
-        courtBillUrl: matchRow.court_bill_url ?? null,
-        status: matchRow.status === "closed" ? "closed" : "open",
-        rsvpLocked: Boolean(matchRow.rsvp_locked),
-        createdBy: matchRow.created_by ?? null,
-      });
-
-      const { data: guestRows, error: guestError } = await supabase
-        .from("match_guests")
-        .select("guest_id, name, status, payment_status")
-        .eq("match_id", matchId)
-        .order("created_at", { ascending: true });
-      if (guestError) throw guestError;
-      setGuests(
-        (guestRows ?? []).map((row) => ({
-          guestId: row.guest_id as string,
-          name: row.name as string,
-          status: row.status === "no" ? "no" : "yes",
-          paymentStatus: row.payment_status as PaymentStatus,
-        }))
-      );
-
-      const { data: expenseRow, error: expenseError } = await supabase
-        .from("expenses")
-        .select("court_fee, shuttle_fee, total_amount, fee_per_person")
-        .eq("match_id", matchId)
-        .maybeSingle();
-      if (expenseError) throw expenseError;
-
-      if (expenseRow) {
-        setExpense({
-          courtFee: Number(expenseRow.court_fee),
-          shuttleFee: Number(expenseRow.shuttle_fee),
-          totalAmount: Number(expenseRow.total_amount),
-          feePerPerson: Number(expenseRow.fee_per_person),
-        });
-        const toThousands = (n: unknown) => {
-          const v = Number(n) || 0;
-          return v ? String(v / 1000) : "";
-        };
-        setCourtFee(toThousands(expenseRow.court_fee));
-        setShuttleFee(toThousands(expenseRow.shuttle_fee));
-      } else {
-        setExpense(null);
-      }
-    },
-    [matchId, t]
-  );
-
-  useEffect(() => {
-    const init = async () => {
-      try {
-        const { data } = await supabase.auth.getSession();
-        if (!data.session?.user) {
-          router.replace("/");
-          return;
-        }
-        setUserId(data.session.user.id);
-        await load();
-      } catch (err) {
-        setError(err instanceof Error ? err.message : t("match.errLoad"));
-      } finally {
-        setLoading(false);
-      }
-    };
-    void init();
-  }, [router, load, t]);
-
-  // Live updates: refetch when this match's guests/status/expense change.
-  useEffect(() => {
-    if (!userId || !matchId) return;
-    const channel = supabase
-      .channel(`match-${matchId}-${Math.random().toString(36).slice(2)}`)
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "match_guests", filter: `match_id=eq.${matchId}` },
-        () => void load()
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "matches", filter: `id=eq.${matchId}` },
-        () => void load()
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "expenses", filter: `match_id=eq.${matchId}` },
-        () => void load()
-      )
-      .subscribe();
-    return () => {
-      void supabase.removeChannel(channel);
-    };
-  }, [userId, matchId, load]);
-
-  // Re-sync when the tab becomes visible again (mobile browsers sleep sockets).
-  useEffect(() => {
-    const refresh = () => {
-      if (document.visibilityState === "visible") void load();
-    };
-    document.addEventListener("visibilitychange", refresh);
-    window.addEventListener("focus", refresh);
-    return () => {
-      document.removeEventListener("visibilitychange", refresh);
-      window.removeEventListener("focus", refresh);
-    };
-  }, [load]);
 
   const isHost = Boolean(match && userId && match.createdBy === userId);
 
@@ -473,21 +335,6 @@ export default function MatchDetailPage() {
     }
   };
 
-  // Lock background scroll and allow Escape to dismiss while the bill is open.
-  useEffect(() => {
-    if (!showBillLightbox) return;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setShowBillLightbox(false);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, [showBillLightbox]);
-
   return (
     <main className="relative min-h-screen overflow-hidden bg-slate-950 px-6 py-10 pb-28 text-slate-50">
       <div
@@ -497,376 +344,325 @@ export default function MatchDetailPage() {
 
       <PullToRefresh onRefresh={load}>
         <div className="relative mx-auto flex w-full max-w-3xl flex-col gap-6">
-        <header className="space-y-3">
-          <button
-            type="button"
-            onClick={() => router.push("/dashboard")}
-            className="inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-[0.3em] text-lime-400 transition hover:text-lime-300"
-          >
-            <ChevronLeft size={14} strokeWidth={2} />
-            {t("dashboard.eyebrow")}
-          </button>
+          <header className="space-y-3">
+            <button
+              type="button"
+              onClick={() => router.push("/dashboard")}
+              className="inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-[0.3em] text-lime-400 transition hover:text-lime-300"
+            >
+              <ChevronLeft size={14} strokeWidth={2} />
+              {t("dashboard.eyebrow")}
+            </button>
 
-          {match && (
-            <div className="flex flex-wrap items-end justify-between gap-3">
-              <h1 className="text-[28px] font-semibold leading-tight">
-                {formatMatchHeading(match.date)}
-              </h1>
-              <div className="flex items-center gap-2">
-                {match.status === "open" ? (
-                  isHost ? (
+            {match && (
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <h1 className="text-[28px] font-semibold leading-tight">
+                  {formatMatchHeading(match.date)}
+                </h1>
+                <div className="flex items-center gap-2">
+                  {match.status === "open" ? (
+                    isHost ? (
+                      <button
+                        type="button"
+                        onClick={() => void handleToggleRsvpLock()}
+                        className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition active:scale-95 ${
+                          match.rsvpLocked
+                            ? "border-rose-500/40 bg-rose-500/15 text-rose-300 hover:bg-rose-500/25"
+                            : "border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25"
+                        }`}
+                      >
+                        {match.rsvpLocked ? (
+                          <Lock size={12} strokeWidth={2} />
+                        ) : (
+                          <UnlockKeyhole size={12} strokeWidth={2} />
+                        )}
+                        {match.rsvpLocked
+                          ? t("match.statusLocked")
+                          : t("match.statusOpen")}
+                      </button>
+                    ) : (
+                      <span
+                        className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold ${
+                          match.rsvpLocked
+                            ? "border-rose-500/40 bg-rose-500/15 text-rose-300"
+                            : "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                        }`}
+                      >
+                        {match.rsvpLocked ? (
+                          <Lock size={12} strokeWidth={2} />
+                        ) : (
+                          <UnlockKeyhole size={12} strokeWidth={2} />
+                        )}
+                        {match.rsvpLocked
+                          ? t("match.statusLocked")
+                          : t("match.statusOpen")}
+                      </span>
+                    )
+                  ) : (
+                    <span className="rounded-full border border-white/10 bg-slate-800 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400">
+                      {t("match.statusClosed")}
+                    </span>
+                  )}
+                  {isHost && (
                     <button
                       type="button"
-                      onClick={() => void handleToggleRsvpLock()}
-                      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition active:scale-95 ${
-                        match.rsvpLocked
-                          ? "border-rose-500/40 bg-rose-500/15 text-rose-300 hover:bg-rose-500/25"
-                          : "border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25"
-                      }`}
+                      onClick={() => void handleCopyLink()}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-2.5 py-1 text-xs font-semibold text-slate-200 transition hover:border-lime-500/50 hover:text-lime-300 active:scale-95"
                     >
-                      {match.rsvpLocked ? (
-                        <Lock size={12} strokeWidth={2} />
+                      {linkCopied ? (
+                        <Check size={12} strokeWidth={2.25} className="text-lime-400" />
                       ) : (
-                        <UnlockKeyhole size={12} strokeWidth={2} />
+                        <Share2 size={12} strokeWidth={2} />
                       )}
-                      {match.rsvpLocked
-                        ? t("match.statusLocked")
-                        : t("match.statusOpen")}
+                      {linkCopied ? t("match.linkCopied") : t("match.shareLink")}
                     </button>
-                  ) : (
-                    <span
-                      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold ${
-                        match.rsvpLocked
-                          ? "border-rose-500/40 bg-rose-500/15 text-rose-300"
-                          : "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
-                      }`}
-                    >
-                      {match.rsvpLocked ? (
-                        <Lock size={12} strokeWidth={2} />
-                      ) : (
-                        <UnlockKeyhole size={12} strokeWidth={2} />
-                      )}
-                      {match.rsvpLocked
-                        ? t("match.statusLocked")
-                        : t("match.statusOpen")}
-                    </span>
-                  )
-                ) : (
-                  <span className="rounded-full border border-white/10 bg-slate-800 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400">
-                    {t("match.statusClosed")}
-                  </span>
-                )}
-                {isHost && (
-                  <button
-                    type="button"
-                    onClick={() => void handleCopyLink()}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-2.5 py-1 text-xs font-semibold text-slate-200 transition hover:border-lime-500/50 hover:text-lime-300 active:scale-95"
-                  >
-                    {linkCopied ? (
-                      <Check size={12} strokeWidth={2.25} className="text-lime-400" />
-                    ) : (
-                      <Share2 size={12} strokeWidth={2} />
-                    )}
-                    {linkCopied ? t("match.linkCopied") : t("match.shareLink")}
-                  </button>
-                )}
-                {isHost && (
-                  <EditMatchPanel
-                    match={match}
-                    onSaved={() => {
-                      if (userId) void load();
-                    }}
-                  />
-                )}
-              </div>
-            </div>
-          )}
-        </header>
-
-        {loading ? (
-          <div className="glass-panel h-40 animate-pulse rounded-2xl" />
-        ) : error && !match ? (
-          <p className="text-sm text-rose-400">{error}</p>
-        ) : match ? (
-          <>
-            {error && <p className="text-sm text-rose-400">{error}</p>}
-
-            <section className="glass-panel rounded-2xl p-5">
-              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
-                <p className="inline-flex items-center gap-1.5 whitespace-nowrap text-xl font-semibold leading-tight text-lime-300">
-                  <Clock size={18} strokeWidth={2} className="shrink-0" />
-                  {match.time.slice(0, 5)}
-                  {match.endTime ? ` – ${match.endTime.slice(0, 5)}` : ""}
-                </p>
-                <p className="flex min-w-0 items-center gap-1.5 text-base font-medium text-slate-100">
-                  <MapPin
-                    size={15}
-                    strokeWidth={1.75}
-                    className="shrink-0 text-lime-400"
-                  />
-                  <span className="min-w-0 truncate">{match.location}</span>
-                </p>
-              </div>
-
-              {match.locationUrl && (
-                <div className="mt-4">
-                  <MapsPreview url={match.locationUrl} />
-                </div>
-              )}
-            </section>
-
-            <ParticipantList
-              title={t("match.joinList", { count: guestYes.length })}
-              guests={guestYes}
-              status={match.status}
-              feePerPerson={expense?.feePerPerson ?? 0}
-              isHost={isHost}
-              userId={userId}
-              busyId={payBusy}
-              onConfirm={handleConfirmGuest}
-              onRequestDelete={(g) => setGuestToDelete(g)}
-              onOpenAddGuest={() => {
-                setNewGuestName("");
-                setShowAddGuestModal(true);
-              }}
-              emptyLabel={t("match.nobody")}
-            />
-
-            {match.status === "open" &&
-              (match.courtBillUrl ? (
-                <section className="glass-panel rounded-2xl p-5">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-lime-300">
-                    {t("match.courtBill")}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => setShowBillLightbox(true)}
-                    aria-label={t("match.viewBill")}
-                    className="group relative mt-3 flex h-44 w-full items-center justify-center overflow-hidden rounded-xl border border-slate-800 bg-slate-950/80 transition hover:border-lime-500/40"
-                  >
-                    <Image
-                      src={match.courtBillUrl}
-                      alt={t("match.courtBill")}
-                      fill
-                      unoptimized
-                      sizes="(max-width: 768px) 100vw, 768px"
-                      style={{ objectFit: "contain" }}
+                  )}
+                  {isHost && (
+                    <EditMatchPanel
+                      match={match}
+                      onSaved={() => {
+                        if (userId) void load();
+                      }}
                     />
-                  </button>
-                </section>
-              ) : isHost ? (
-                <button
-                  type="button"
-                  disabled={billBusy}
-                  onClick={triggerPickBill}
-                  className="flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-slate-700 bg-slate-900/40 py-4 text-sm font-semibold text-slate-400 transition hover:border-lime-500/40 hover:text-lime-300 active:scale-[0.99] disabled:opacity-60"
-                >
-                  <ImagePlus size={16} strokeWidth={1.75} />
-                  {billBusy ? t("upload.uploading") : t("match.uploadCourtBill")}
-                </button>
-              ) : null)}
+                  )}
+                </div>
+              </div>
+            )}
+          </header>
 
-            {expense && (
-              <section className="glass-panel space-y-4 rounded-2xl p-5">
-                <div>
-                  <div className="mb-3 flex items-center gap-2">
+          {loading ? (
+            <div className="glass-panel h-40 animate-pulse rounded-2xl" />
+          ) : error && !match ? (
+            <p className="text-sm text-rose-400">{error}</p>
+          ) : match ? (
+            <>
+              {error && <p className="text-sm text-rose-400">{error}</p>}
+
+              <section className="glass-panel rounded-2xl p-5">
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+                  <p className="inline-flex items-center gap-1.5 whitespace-nowrap text-xl font-semibold leading-tight text-lime-300">
+                    <Clock size={18} strokeWidth={2} className="shrink-0" />
+                    {match.time.slice(0, 5)}
+                    {match.endTime ? ` – ${match.endTime.slice(0, 5)}` : ""}
+                  </p>
+                  <p className="flex min-w-0 items-center gap-1.5 text-base font-medium text-slate-100">
+                    <MapPin
+                      size={15}
+                      strokeWidth={1.75}
+                      className="shrink-0 text-lime-400"
+                    />
+                    <span className="min-w-0 truncate">{match.location}</span>
+                  </p>
+                </div>
+
+                {match.locationUrl && (
+                  <div className="mt-4">
+                    <MapsPreview url={match.locationUrl} />
+                  </div>
+                )}
+              </section>
+
+              <ParticipantList
+                title={t("match.joinList", { count: guestYes.length })}
+                guests={guestYes}
+                status={match.status}
+                feePerPerson={expense?.feePerPerson ?? 0}
+                isHost={isHost}
+                userId={userId}
+                busyId={payBusy}
+                onConfirm={handleConfirmGuest}
+                onRequestDelete={(g) => setGuestToDelete(g)}
+                onOpenAddGuest={() => {
+                  setNewGuestName("");
+                  setShowAddGuestModal(true);
+                }}
+                emptyLabel={t("match.nobody")}
+              />
+
+              {match.status === "open" &&
+                (match.courtBillUrl ? (
+                  <section className="glass-panel rounded-2xl p-5">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-lime-300">
+                      {t("match.courtBill")}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setShowBillLightbox(true)}
+                      aria-label={t("match.viewBill")}
+                      className="group relative mt-3 flex h-44 w-full items-center justify-center overflow-hidden rounded-xl border border-slate-800 bg-slate-950/80 transition hover:border-lime-500/40"
+                    >
+                      <Image
+                        src={match.courtBillUrl}
+                        alt={t("match.courtBill")}
+                        fill
+                        unoptimized
+                        sizes="(max-width: 768px) 100vw, 768px"
+                        style={{ objectFit: "contain" }}
+                      />
+                    </button>
+                  </section>
+                ) : isHost ? (
+                  <button
+                    type="button"
+                    disabled={billBusy}
+                    onClick={triggerPickBill}
+                    className="flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-slate-700 bg-slate-900/40 py-4 text-sm font-semibold text-slate-400 transition hover:border-lime-500/40 hover:text-lime-300 active:scale-[0.99] disabled:opacity-60"
+                  >
+                    <ImagePlus size={16} strokeWidth={1.75} />
+                    {billBusy ? t("upload.uploading") : t("match.uploadCourtBill")}
+                  </button>
+                ) : null)}
+
+              {expense && (
+                <section className="glass-panel space-y-4 rounded-2xl p-5">
+                  <div>
+                    <div className="mb-3 flex items-center gap-2">
+                      <ReceiptText
+                        size={18}
+                        strokeWidth={1.75}
+                        className="text-lime-400"
+                      />
+                      <h2 className="text-base font-semibold">
+                        {t("match.expenses")}
+                      </h2>
+                    </div>
+                    <dl className="grid grid-cols-2 gap-y-1 text-sm text-slate-300">
+                      <dt>{t("match.courtFee")}</dt>
+                      <dd className="text-right">{formatVnd(expense.courtFee)}</dd>
+                      <dt>{t("match.shuttleFee")}</dt>
+                      <dd className="text-right">
+                        {formatVnd(expense.shuttleFee)}
+                      </dd>
+                      <dt className="mt-1 border-t border-white/10 pt-2 font-semibold text-slate-200">
+                        {t("match.total")}
+                      </dt>
+                      <dd className="mt-1 border-t border-white/10 pt-2 text-right font-semibold text-slate-100">
+                        {formatVnd(expense.totalAmount)}
+                      </dd>
+                    </dl>
+                  </div>
+
+                  <p className="rounded-xl bg-lime-500/10 px-3 py-2 text-center text-sm font-semibold text-lime-200">
+                    {t("match.perPerson", {
+                      amount: formatVnd(expense.feePerPerson),
+                    })}
+                  </p>
+
+                  {isHost && match.status === "closed" && (
+                    <button
+                      type="button"
+                      onClick={() => void handleToggleEditFee()}
+                      className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900/60 py-2 text-xs font-semibold text-slate-300 transition hover:border-lime-500/50 hover:text-lime-300 active:scale-95"
+                    >
+                      <ReceiptText size={14} />
+                      {isEditingFee
+                        ? t("match.cancelEditCosts")
+                        : t("match.editCosts")}
+                    </button>
+                  )}
+                </section>
+              )}
+
+              {isHost && (match.status === "open" || isEditingFee) && (
+                <section className="glass-panel rounded-2xl border-lime-500/20 bg-lime-500/5 p-5">
+                  <div className="mb-4 flex items-center gap-2">
                     <ReceiptText
                       size={18}
                       strokeWidth={1.75}
                       className="text-lime-400"
                     />
                     <h2 className="text-base font-semibold">
-                      {t("match.expenses")}
+                      {match.status === "open"
+                        ? t("match.settleTitle")
+                        : t("match.updateTitle")}
                     </h2>
                   </div>
-                  <dl className="grid grid-cols-2 gap-y-1 text-sm text-slate-300">
-                    <dt>{t("match.courtFee")}</dt>
-                    <dd className="text-right">{formatVnd(expense.courtFee)}</dd>
-                    <dt>{t("match.shuttleFee")}</dt>
-                    <dd className="text-right">
-                      {formatVnd(expense.shuttleFee)}
-                    </dd>
-                    <dt className="mt-1 border-t border-white/10 pt-2 font-semibold text-slate-200">
-                      {t("match.total")}
-                    </dt>
-                    <dd className="mt-1 border-t border-white/10 pt-2 text-right font-semibold text-slate-100">
-                      {formatVnd(expense.totalAmount)}
-                    </dd>
-                  </dl>
-                </div>
-
-                <p className="rounded-xl bg-lime-500/10 px-3 py-2 text-center text-sm font-semibold text-lime-200">
-                  {t("match.perPerson", {
-                    amount: formatVnd(expense.feePerPerson),
-                  })}
-                </p>
-
-                {isHost && match.status === "closed" && (
-                  <button
-                    type="button"
-                    onClick={() => void handleToggleEditFee()}
-                    className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900/60 py-2 text-xs font-semibold text-slate-300 transition hover:border-lime-500/50 hover:text-lime-300 active:scale-95"
-                  >
-                    <ReceiptText size={14} />
-                    {isEditingFee
-                      ? t("match.cancelEditCosts")
-                      : t("match.editCosts")}
-                  </button>
-                )}
-              </section>
-            )}
-
-            {isHost && (match.status === "open" || isEditingFee) && (
-              <section className="glass-panel rounded-2xl border-lime-500/20 bg-lime-500/5 p-5">
-                <div className="mb-4 flex items-center gap-2">
-                  <ReceiptText
-                    size={18}
-                    strokeWidth={1.75}
-                    className="text-lime-400"
-                  />
-                  <h2 className="text-base font-semibold">
-                    {match.status === "open"
-                      ? t("match.settleTitle")
-                      : t("match.updateTitle")}
-                  </h2>
-                </div>
-                <form onSubmit={handleSettle} className="space-y-3">
-                  <FeeInput
-                    label={t("match.courtFeeLabel")}
-                    value={courtFee}
-                    onChange={setCourtFee}
-                    placeholder="400"
-                  />
-                  <div className="grid grid-cols-2 gap-3">
+                  <form onSubmit={handleSettle} className="space-y-3">
                     <FeeInput
-                      label={t("ledger.tubePrice")}
-                      value={tubePrice}
-                      onChange={setTubePrice}
-                      placeholder="240"
+                      label={t("match.courtFeeLabel")}
+                      value={courtFee}
+                      onChange={setCourtFee}
+                      placeholder="400"
                     />
-                    <FeeInput
-                      label={t("ledger.shuttleCount")}
-                      value={shuttleCount}
-                      onChange={setShuttleCount}
-                      placeholder="6"
-                      suffix={t("ledger.shuttleUnit")}
-                      showPreview={false}
-                    />
-                  </div>
-                  <p className="ml-1 text-[11px] text-slate-400">
-                    = {t("match.shuttleFee")}:{" "}
-                    {formatVnd(shuttleFeeCalculated)}
-                  </p>
-                  <div className="space-y-2 rounded-xl border border-white/10 bg-slate-900/60 p-3.5">
-                    <div className="flex items-center justify-between text-sm">
-                      <span className="text-slate-400">{t("match.total")}</span>
-                      <span className="font-semibold text-slate-100">
-                        {formatVnd(totalCost)}
-                      </span>
+                    <div className="grid grid-cols-2 gap-3">
+                      <FeeInput
+                        label={t("ledger.tubePrice")}
+                        value={tubePrice}
+                        onChange={setTubePrice}
+                        placeholder="240"
+                      />
+                      <FeeInput
+                        label={t("ledger.shuttleCount")}
+                        value={shuttleCount}
+                        onChange={setShuttleCount}
+                        placeholder="6"
+                        suffix={t("ledger.shuttleUnit")}
+                        showPreview={false}
+                      />
                     </div>
-                    <div className="flex items-center justify-between border-t border-white/10 pt-2">
-                      <span className="text-xs font-medium uppercase tracking-wider text-lime-400">
-                        {t("ledger.perPerson")} (
-                        {t("ledger.peopleCount", { count: attendeeCount })})
-                      </span>
-                      <span className="text-xl font-bold text-lime-300">
-                        {formatVnd(feePerPersonPreview)}
-                      </span>
+                    <p className="ml-1 text-[11px] text-slate-400">
+                      = {t("match.shuttleFee")}:{" "}
+                      {formatVnd(shuttleFeeCalculated)}
+                    </p>
+                    <div className="space-y-2 rounded-xl border border-white/10 bg-slate-900/60 p-3.5">
+                      <div className="flex items-center justify-between text-sm">
+                        <span className="text-slate-400">{t("match.total")}</span>
+                        <span className="font-semibold text-slate-100">
+                          {formatVnd(totalCost)}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between border-t border-white/10 pt-2">
+                        <span className="text-xs font-medium uppercase tracking-wider text-lime-400">
+                          {t("ledger.perPerson")} (
+                          {t("ledger.peopleCount", { count: attendeeCount })})
+                        </span>
+                        <span className="text-xl font-bold text-lime-300">
+                          {formatVnd(feePerPersonPreview)}
+                        </span>
+                      </div>
                     </div>
-                  </div>
-                  <p className="text-xs text-slate-400">
-                    {t("match.splitNote", { count: attendeeCount })}
-                  </p>
-                  {settleMsg && (
-                    <p className="text-xs text-lime-300">{settleMsg}</p>
-                  )}
-                  <button
-                    className="w-full rounded-xl bg-lime-500 py-3 text-sm font-semibold text-slate-950 shadow-[0_0_20px_rgba(163,230,53,0.4)] transition hover:scale-[1.01] active:scale-[0.98] disabled:opacity-60 disabled:hover:scale-100"
-                    disabled={settleBusy}
-                  >
-                    {settleBusy
-                      ? t("match.saving")
-                      : match.status === "open"
-                        ? t("match.settleAndSplit")
-                        : t("match.updateCosts")}
-                  </button>
-                </form>
-              </section>
-            )}
-          </>
-        ) : null}
+                    <p className="text-xs text-slate-400">
+                      {t("match.splitNote", { count: attendeeCount })}
+                    </p>
+                    {settleMsg && (
+                      <p className="text-xs text-lime-300">{settleMsg}</p>
+                    )}
+                    <button
+                      className="w-full rounded-xl bg-lime-500 py-3 text-sm font-semibold text-slate-950 shadow-[0_0_20px_rgba(163,230,53,0.4)] transition hover:scale-[1.01] active:scale-[0.98] disabled:opacity-60 disabled:hover:scale-100"
+                      disabled={settleBusy}
+                    >
+                      {settleBusy
+                        ? t("match.saving")
+                        : match.status === "open"
+                          ? t("match.settleAndSplit")
+                          : t("match.updateCosts")}
+                    </button>
+                  </form>
+                </section>
+              )}
+            </>
+          ) : null}
         </div>
       </PullToRefresh>
 
       {guestToDelete && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/80 p-4 backdrop-blur-md sm:items-center">
-          <div className="bg-slate-900 border border-slate-800/90 w-full max-w-md rounded-2xl p-6 shadow-2xl">
-            <h2 className="text-lg font-semibold">
-              {t("match.removeGuestTitle")}
-            </h2>
-            <p className="mt-2 text-sm text-slate-300">
-              {guestToDelete.guestId === userId
-                ? t("match.removeSelfBody")
-                : t("match.removeGuestBody", { name: guestToDelete.name })}
-            </p>
-            <div className="mt-5 flex gap-2">
-              <button
-                type="button"
-                disabled={deleting}
-                onClick={() => void handleRemoveGuest()}
-                className="flex-1 rounded-xl bg-rose-500 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-rose-600 active:scale-95 disabled:opacity-60"
-              >
-                {t("match.removeGuestBtn")}
-              </button>
-              <button
-                type="button"
-                onClick={() => setGuestToDelete(null)}
-                className="flex-1 rounded-xl border border-slate-700 px-4 py-2.5 text-sm font-semibold text-slate-300 transition hover:bg-slate-800 active:scale-95"
-              >
-                {t("common.cancel")}
-              </button>
-            </div>
-          </div>
-        </div>
+        <RemoveGuestModal
+          guest={guestToDelete}
+          isSelf={guestToDelete.guestId === userId}
+          deleting={deleting}
+          onConfirm={() => void handleRemoveGuest()}
+          onCancel={() => setGuestToDelete(null)}
+        />
       )}
 
       {showAddGuestModal && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/80 p-4 backdrop-blur-md sm:items-center">
-          <div className="w-full max-w-md rounded-2xl border border-slate-800/90 bg-slate-900 p-6 shadow-2xl">
-            <h2 className="text-lg font-semibold">
-              {t("match.addGuestTitle")}
-            </h2>
-            <p className="mt-1 text-sm text-slate-400">
-              {t("match.addGuestHint")}
-            </p>
-            <form onSubmit={handleAddGuest} className="mt-4 space-y-4">
-              <input
-                autoFocus
-                value={newGuestName}
-                onChange={(event) => setNewGuestName(event.target.value)}
-                placeholder={t("match.addGuestPlaceholder")}
-                maxLength={60}
-                className="w-full rounded-xl border border-slate-800 bg-slate-950/60 px-4 py-3 text-slate-100 placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-lime-500/70"
-              />
-              <div className="flex gap-2">
-                <button
-                  type="submit"
-                  disabled={addingGuest}
-                  className="flex-1 rounded-xl bg-lime-500 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:scale-[1.01] active:scale-95 disabled:opacity-60"
-                >
-                  {addingGuest ? t("match.saving") : t("common.confirm")}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowAddGuestModal(false)}
-                  className="flex-1 rounded-xl border border-slate-700 px-4 py-2.5 text-sm font-semibold text-slate-300 transition hover:bg-slate-800 active:scale-95"
-                >
-                  {t("common.cancel")}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+        <AddGuestModal
+          name={newGuestName}
+          onNameChange={setNewGuestName}
+          busy={addingGuest}
+          onSubmit={handleAddGuest}
+          onCancel={() => setShowAddGuestModal(false)}
+        />
       )}
 
       <input
@@ -878,227 +674,13 @@ export default function MatchDetailPage() {
       />
 
       {showBillLightbox && match?.courtBillUrl && match.status === "open" && (
-        <div
-          className="fixed inset-0 z-50 flex flex-col overscroll-contain bg-slate-950/90 pt-[max(1rem,env(safe-area-inset-top))] backdrop-blur-md"
-          onClick={() => setShowBillLightbox(false)}
-        >
-          {/* Tapping the bill itself must not close the lightbox. */}
-          <div
-            className="flex min-h-0 flex-1 items-center justify-center px-4"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <Image
-              src={match.courtBillUrl}
-              alt={t("match.courtBill")}
-              width={1536}
-              height={2048}
-              unoptimized
-              className="h-auto max-h-full w-auto max-w-full rounded-xl object-contain"
-            />
-          </div>
-
-          {/* Thumb-reach close action for one-handed use. */}
-          <div
-            className="w-full px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <button
-              type="button"
-              onClick={() => setShowBillLightbox(false)}
-              className="mx-auto block w-full max-w-sm rounded-xl border border-white/10 bg-slate-900/80 py-3 text-sm font-semibold text-slate-100 backdrop-blur-md transition hover:bg-slate-800 active:scale-[0.98]"
-            >
-              {t("common.close")}
-            </button>
-          </div>
-        </div>
+        <BillLightbox
+          url={match.courtBillUrl}
+          onClose={() => setShowBillLightbox(false)}
+        />
       )}
 
       <BottomNav />
     </main>
-  );
-}
-
-function ParticipantList({
-  title,
-  guests,
-  status,
-  feePerPerson,
-  isHost,
-  userId,
-  busyId,
-  onConfirm,
-  onRequestDelete,
-  onOpenAddGuest,
-  emptyLabel,
-}: {
-  title: string;
-  guests: Guest[];
-  status: "open" | "closed";
-  feePerPerson: number;
-  isHost: boolean;
-  userId: string | null;
-  busyId: string | null;
-  onConfirm: (guestId: string, confirmed: boolean) => void;
-  onRequestDelete: (guest: Guest) => void;
-  onOpenAddGuest: () => void;
-  emptyLabel: string;
-}) {
-  const { t, formatVnd } = useI18n();
-
-  const pill: Record<PaymentStatus, { label: string; cls: string }> = {
-    unpaid: { label: t("match.payUnpaid"), cls: "bg-slate-800 text-slate-400" },
-    submitted: {
-      label: t("match.paySubmitted"),
-      cls: "bg-amber-500/20 text-amber-300",
-    },
-    confirmed: {
-      label: t("match.payConfirmed"),
-      cls: "bg-emerald-500/20 text-emerald-300",
-    },
-  };
-
-  return (
-    <section className="glass-panel rounded-2xl p-4">
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-lime-300">
-          {title}
-        </p>
-        {isHost && (
-          <button
-            type="button"
-            onClick={onOpenAddGuest}
-            className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-xs font-semibold text-lime-400 transition hover:border-lime-500/50 hover:bg-slate-800 active:scale-95"
-          >
-            <UserPlus size={13} strokeWidth={2} />
-            {t("match.addGuestBtn")}
-          </button>
-        )}
-      </div>
-      {guests.length === 0 ? (
-        <p className="mt-3 text-sm text-slate-500">{emptyLabel}</p>
-      ) : (
-        <ul className="mt-3 space-y-2">
-          {guests.map((g) => {
-            const busy = busyId === g.guestId;
-            const isSelf = g.guestId === userId;
-            // The host collects the money, so their own share is always paid.
-            const paymentStatus: PaymentStatus = isSelf
-              ? "confirmed"
-              : g.paymentStatus;
-            return (
-              <li
-                key={g.guestId}
-                className="flex items-center justify-between gap-3 rounded-xl bg-slate-900/50 px-3 py-2"
-              >
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <InitialAvatar name={g.name} size={32} />
-                  <div className="min-w-0">
-                    <p className="truncate text-sm text-slate-100">{g.name}</p>
-                    {status === "closed" && (
-                      <p className="text-xs text-slate-500">
-                        {formatVnd(feePerPerson)}
-                      </p>
-                    )}
-                  </div>
-                </div>
-                <div className="flex shrink-0 items-center gap-1.5">
-                  {status === "closed" && (
-                    <>
-                      {isHost && !isSelf ? (
-                        paymentStatus === "confirmed" ? (
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => onConfirm(g.guestId, false)}
-                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/20 px-2.5 py-1.5 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-500/30 active:scale-95 disabled:opacity-60"
-                          >
-                            <Check size={12} strokeWidth={2.25} />
-                            {t("match.payConfirmed")}
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => onConfirm(g.guestId, true)}
-                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-500 px-2.5 py-1.5 text-xs font-semibold text-slate-950 transition hover:scale-[1.03] active:scale-95 disabled:opacity-60"
-                          >
-                            <Check size={12} strokeWidth={2.25} />
-                            {t("match.payConfirm")}
-                          </button>
-                        )
-                      ) : (
-                        <span
-                          className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${pill[paymentStatus].cls}`}
-                        >
-                          {paymentStatus === "confirmed"
-                            ? t("match.payConfirmed")
-                            : pill[paymentStatus].label}
-                        </span>
-                      )}
-                    </>
-                  )}
-                  {isHost && status === "open" && (
-                    <button
-                      type="button"
-                      aria-label={t("match.removeGuestTitle")}
-                      onClick={() => onRequestDelete(g)}
-                      className="rounded-lg p-1.5 text-slate-400 transition hover:text-rose-400 active:scale-95"
-                    >
-                      <Trash2 size={15} strokeWidth={2} />
-                    </button>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </section>
-  );
-}
-
-function FeeInput({
-  label,
-  value,
-  onChange,
-  placeholder,
-  suffix,
-  showPreview = true,
-}: {
-  label: string;
-  value: string;
-  onChange: (next: string) => void;
-  placeholder?: string;
-  suffix?: string;
-  showPreview?: boolean;
-}) {
-  const { t, formatVnd } = useI18n();
-  const thousands = Number(value) || 0;
-  return (
-    <div className="space-y-1 text-sm">
-      <label className="ml-1 text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-400">
-        {label}
-      </label>
-      <div className="relative">
-        <input
-          type="number"
-          min={0}
-          step="1"
-          inputMode="numeric"
-          className="w-full rounded-xl border border-slate-800 bg-slate-950/60 px-4 py-3 pr-16 text-slate-100 placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-lime-500/70"
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-          placeholder={placeholder ?? "0"}
-        />
-        <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-500">
-          {suffix ?? t("match.feeThousands")}
-        </span>
-      </div>
-      {showPreview && (
-        <p className="ml-1 text-[11px] text-lime-300/80">
-          {thousands > 0 ? `= ${formatVnd(thousands * 1000)}` : " "}
-        </p>
-      )}
-    </div>
   );
 }
