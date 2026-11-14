@@ -3,7 +3,6 @@
 import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { ReceiptText } from "lucide-react";
-import { supabase } from "@/lib/supabaseClient";
 import { useI18n } from "@/lib/i18n";
 import { triggerHaptic } from "@/lib/haptics";
 import { useConfirm } from "@/components/ConfirmProvider";
@@ -12,7 +11,10 @@ import BottomNav from "@/components/BottomNav";
 import PullToRefresh from "@/components/PullToRefresh";
 import RemoveGuestModal from "@/components/RemoveGuestModal";
 import LedgerMatchCard from "./LedgerMatchCard";
-import useLedger, { type LedgerMatch, type Payer } from "./useLedger";
+import useLedger from "./useLedger";
+import type { LedgerMatch, Payer } from "@/lib/types";
+import { confirmGuestPayment, hostRemoveGuest } from "@/lib/api/guest";
+import { deleteMatch } from "@/lib/api/match";
 
 export default function LedgerPage() {
   return (
@@ -61,12 +63,11 @@ function LedgerContent() {
     setBusy(payer.key);
     setError("");
     try {
-      const { error: rpcError } = await supabase.rpc("confirm_guest_payment", {
-        p_match_id: match.matchId,
-        p_guest_id: payer.id,
-        p_confirmed: targetConfirmed,
-      });
-      if (rpcError) throw new Error(rpcError.message);
+      await confirmGuestPayment(
+        match.matchId,
+        payer.id,
+        targetConfirmed
+      );
       if (userId) await load(userId);
       triggerHaptic("success");
     } catch (err) {
@@ -104,11 +105,7 @@ function LedgerContent() {
     setDeletingId(matchId);
     setError("");
     try {
-      const { error: deleteError } = await supabase
-        .from("matches")
-        .delete()
-        .eq("id", matchId);
-      if (deleteError) throw new Error(deleteError.message);
+      await deleteMatch(matchId);
       setMatches((prev) => prev.filter((m) => m.matchId !== matchId));
     } catch (err) {
       setError(err instanceof Error ? err.message : t("matches.errDelete"));
@@ -123,11 +120,7 @@ function LedgerContent() {
     setRemoving(true);
     setError("");
     try {
-      const { error: rpcError } = await supabase.rpc("host_remove_guest", {
-        p_match_id: match.matchId,
-        p_guest_id: payer.id,
-      });
-      if (rpcError) throw new Error(rpcError.message);
+      await hostRemoveGuest(match.matchId, payer.id);
       setPayerToRemove(null);
       if (userId) await load(userId);
     } catch (err) {

@@ -11,7 +11,7 @@ import {
 import { useI18n } from "@/lib/i18n";
 import PayerList from "./PayerList";
 import FeeForm from "./FeeForm";
-import type { LedgerMatch, Payer } from "./useLedger";
+import type { LedgerMatch, Payer } from "@/lib/types";
 
 function stats(match: LedgerMatch) {
   const total = match.payers.length;

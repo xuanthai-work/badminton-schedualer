@@ -1,6 +1,7 @@
 import { supabase } from "@/lib/supabaseClient";
 import type {
   HostMatch,
+  HostMatchListItem,
   MatchGuest,
   MatchExpense,
   PaymentStatus,
@@ -112,3 +113,47 @@ export async function setCourtBillUrl(
 
   if (updateError) throw new Error(updateError.message);
 }
+
+export async function deleteMatch(matchId: string): Promise<void> {
+  const { error: deleteError } = await supabase
+    .from("matches")
+    .delete()
+    .eq("id", matchId);
+
+  if (deleteError) throw new Error(deleteError.message);
+}
+
+export async function fetchHostMatches(
+  userId: string,
+  untitledTitle: string
+): Promise<HostMatchListItem[]> {
+  const { data, error: queryError } = await supabase
+    .from("matches")
+    .select(
+      "id, title, match_date, match_time, match_end_time, location, status, rsvp_locked, match_guests ( status )"
+    )
+    .eq("created_by", userId)
+    .order("match_date", { ascending: false })
+    .order("match_time", { ascending: false });
+
+  if (queryError) throw queryError;
+
+  const rows = (data as Array<Record<string, unknown>> | null) ?? [];
+  return rows.map((row) => {
+    const guests = Array.isArray(row.match_guests)
+      ? (row.match_guests as Array<{ status: string }>)
+      : [];
+    return {
+      id: row.id as string,
+      title: (row.title as string | null) || untitledTitle,
+      date: row.match_date as string,
+      time: row.match_time as string,
+      endTime: (row.match_end_time as string | null) ?? null,
+      location: (row.location as string) ?? "",
+      status: row.status === "closed" ? "closed" : "open",
+      rsvpLocked: Boolean(row.rsvp_locked),
+      attendees: guests.filter((g) => g.status === "yes").length,
+    };
+  });
+}
+

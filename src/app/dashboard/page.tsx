@@ -12,7 +12,6 @@ import {
   Trash2,
   Users,
 } from "lucide-react";
-import { supabase } from "@/lib/supabaseClient";
 import { ensureUserProfile } from "@/lib/userProfile";
 import { useI18n } from "@/lib/i18n";
 import { useConfirm } from "@/components/ConfirmProvider";
@@ -21,18 +20,11 @@ import EmptyState from "@/components/EmptyState";
 import BottomNav from "@/components/BottomNav";
 import PullToRefresh from "@/components/PullToRefresh";
 import CreateMatchPanel from "./CreateMatchPanel";
-
-type HostMatch = {
-  id: string;
-  title: string;
-  date: string;
-  time: string;
-  endTime: string | null;
-  location: string;
-  status: "open" | "closed";
-  rsvpLocked: boolean;
-  attendees: number;
-};
+import { getSessionUser } from "@/lib/api/auth";
+import { fetchHostMatches, deleteMatch } from "@/lib/api/match";
+import { fetchUserSummary } from "@/lib/api/profile";
+import { subscribeToTables } from "@/lib/api/realtime";
+import type { HostMatchListItem } from "@/lib/types";
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -42,7 +34,7 @@ export default function DashboardPage() {
   const [userId, setUserId] = useState<string | null>(null);
   const [displayName, setDisplayName] = useState<string>("");
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
-  const [matches, setMatches] = useState<HostMatch[]>([]);
+  const [matches, setMatches] = useState<HostMatchListItem[]>([]);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -62,60 +54,27 @@ export default function DashboardPage() {
   }, [t, toast]);
 
   const loadMatches = useCallback(async (uid: string) => {
-    const { data, error: queryError } = await supabase
-      .from("matches")
-      .select(
-        "id, title, match_date, match_time, match_end_time, location, status, rsvp_locked, match_guests ( status )"
-      )
-      .eq("created_by", uid)
-      .order("match_date", { ascending: false })
-      .order("match_time", { ascending: false });
-
-    if (queryError) throw queryError;
-
-    const rows = (data as Array<Record<string, unknown>> | null) ?? [];
-    setMatches(
-      rows.map((row) => {
-        const guests = Array.isArray(row.match_guests)
-          ? (row.match_guests as Array<{ status: string }>)
-          : [];
-        return {
-          id: row.id as string,
-          title: (row.title as string | null) || t("match.untitled"),
-          date: row.match_date as string,
-          time: row.match_time as string,
-          endTime: (row.match_end_time as string | null) ?? null,
-          location: (row.location as string) ?? "",
-          status: row.status === "closed" ? "closed" : "open",
-          rsvpLocked: Boolean(row.rsvp_locked),
-          attendees: guests.filter((g) => g.status === "yes").length,
-        };
-      })
-    );
+    setMatches(await fetchHostMatches(uid, t("match.untitled")));
   }, [t]);
 
   useEffect(() => {
     const init = async () => {
       try {
-        const { data } = await supabase.auth.getSession();
-        if (!data.session?.user) {
+        const user = await getSessionUser();
+        if (!user) {
           router.replace("/");
           return;
         }
 
-        await ensureUserProfile(data.session.user);
-        const uid = data.session.user.id;
+        await ensureUserProfile(user);
+        const uid = user.id;
         setUserId(uid);
 
-        const { data: profile } = await supabase
-          .from("users")
-          .select("name, avatar_url")
-          .eq("id", uid)
-          .maybeSingle();
-        if (profile?.name) {
-          setDisplayName(profile.name);
+        const summary = await fetchUserSummary(uid);
+        if (summary?.name) {
+          setDisplayName(summary.name);
         }
-        setAvatarUrl(profile?.avatar_url ?? null);
+        setAvatarUrl(summary?.avatarUrl ?? null);
 
         await loadMatches(uid);
       } catch (err) {
@@ -131,23 +90,11 @@ export default function DashboardPage() {
   // Surface guest RSVPs live so the counts stay fresh.
   useEffect(() => {
     if (!userId) return;
-    const channel = supabase
-      .channel(`dash-matches-${Math.random().toString(36).slice(2)}`)
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "match_guests" },
-        () => void loadMatches(userId)
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "matches" },
-        () => void loadMatches(userId)
-      )
-      .subscribe();
-
-    return () => {
-      void supabase.removeChannel(channel);
-    };
+    return subscribeToTables(
+      "dash-matches",
+      [{ table: "match_guests" }, { table: "matches" }],
+      () => void loadMatches(userId)
+    );
   }, [userId, loadMatches]);
 
   // Only un-settled matches live on the home page. The source list is
@@ -188,11 +135,7 @@ export default function DashboardPage() {
       return;
     setBusyId(matchId);
     try {
-      const { error: deleteError } = await supabase
-        .from("matches")
-        .delete()
-        .eq("id", matchId);
-      if (deleteError) throw new Error(deleteError.message);
+      await deleteMatch(matchId);
       setMatches((prev) => prev.filter((m) => m.id !== matchId));
     } catch (err) {
       setError(err instanceof Error ? err.message : t("matches.errDelete"));

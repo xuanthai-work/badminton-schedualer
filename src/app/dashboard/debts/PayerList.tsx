@@ -3,7 +3,7 @@
 import { Check, Loader2, Trash2 } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import InitialAvatar from "@/components/InitialAvatar";
-import type { Payer } from "./useLedger";
+import type { Payer } from "@/lib/types";
 
 export default function PayerList({
   payers,

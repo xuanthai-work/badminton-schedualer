@@ -82,3 +82,4 @@ Thư mục lưu trữ tài liệu kỹ thuật và lịch sử các task đã ho
 | TASK-71 | Clean Code: Tách Trang Hồ Sơ & Cài Đặt (Hook, Các Section, Modal Liên Kết App) | 2026-11-15 | **PASS** | [split-profile-page.md](file:///D:/work/Stuff/badminton-schedualer/docs/tasks/split-profile-page.md) |
 | TASK-72 | Sửa Lỗi Dropdown Ngôn Ngữ/Ngân Hàng Trang Hồ Sơ Bị Section Dưới Đè (Z-Index) | 2026-11-15 | **PASS** | [fix-profile-dropdown-stacking.md](file:///D:/work/Stuff/badminton-schedualer/docs/tasks/fix-profile-dropdown-stacking.md) |
 | TASK-73 | Tầng `src/lib/api` Phần 1: Match, Guest, Settle, Storage Bill, Realtime, Session | 2026-11-15 | **PASS** | [api-layer-match-guest.md](file:///D:/work/Stuff/badminton-schedualer/docs/tasks/api-layer-match-guest.md) |
+| TASK-74 | Tầng `src/lib/api` Phần 2: Ledger, Danh Sách Trận Trang Chủ, Xóa Trận | 2026-11-15 | **PASS** | [api-layer-ledger-dashboard.md](file:///D:/work/Stuff/badminton-schedualer/docs/tasks/api-layer-ledger-dashboard.md) |

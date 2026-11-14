@@ -2,11 +2,11 @@
 
 import { useState } from "react";
 import { ReceiptText } from "lucide-react";
-import { supabase } from "@/lib/supabaseClient";
 import { useI18n } from "@/lib/i18n";
 import { useConfirm } from "@/components/ConfirmProvider";
 import FeeInput from "@/components/FeeInput";
-import type { LedgerMatch } from "./useLedger";
+import type { LedgerMatch } from "@/lib/types";
+import { settleMatch } from "@/lib/api/expense";
 
 function toThousands(value: number): string {
   return value ? String(value / 1000) : "";
@@ -69,22 +69,16 @@ export default function FeeForm({
         throw new Error(t("match.errNegativeFee"));
       }
 
-      const { data, error: rpcError } = await supabase.rpc("settle_match", {
-        target_match_id: match.matchId,
-        court: courtFeeTotal,
-        shuttle: shuttleFeeCalculated,
-      });
-      if (rpcError) throw new Error(rpcError.message);
-
-      const result = data as {
-        attendees?: number;
-        fee_per_person?: number;
-      } | null;
+      const result = await settleMatch(
+        match.matchId,
+        courtFeeTotal,
+        shuttleFeeCalculated
+      );
       if (result) {
         setMessage(
           t("match.settledMsg", {
             count: result.attendees ?? 0,
-            amount: formatVnd(result.fee_per_person ?? 0),
+            amount: formatVnd(result.feePerPerson ?? 0),
           })
         );
       } else {

@@ -43,3 +43,37 @@ export type PublicMatchData = {
   payee: Payee | null;
 };
 
+export type Payer = {
+  key: string;
+  id: string;
+  name: string;
+  amount: number;
+  status: PaymentStatus;
+};
+
+export type LedgerMatch = {
+  matchId: string;
+  matchDate: string;
+  matchTime: string;
+  matchEndTime: string | null;
+  location: string;
+  courtFee: number;
+  shuttleFee: number;
+  totalAmount: number;
+  feePerPerson: number;
+  payers: Payer[];
+};
+
+export type HostMatchListItem = {
+  id: string;
+  title: string;
+  date: string;
+  time: string;
+  endTime: string | null;
+  location: string;
+  status: "open" | "closed";
+  rsvpLocked: boolean;
+  attendees: number;
+};
+
+
