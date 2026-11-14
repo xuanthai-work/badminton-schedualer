@@ -24,7 +24,7 @@ import { useConfirm } from "@/components/ConfirmProvider";
 import FeeInput from "@/components/FeeInput";
 import EditMatchPanel from "./EditMatchPanel";
 import ParticipantList from "./ParticipantList";
-import RemoveGuestModal from "./RemoveGuestModal";
+import RemoveGuestModal from "@/components/RemoveGuestModal";
 import AddGuestModal from "./AddGuestModal";
 import BillLightbox from "@/components/BillLightbox";
 import useMatchDetail from "./useMatchDetail";

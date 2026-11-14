@@ -78,3 +78,4 @@ Thư mục lưu trữ tài liệu kỹ thuật và lịch sử các task đã ho
 | TASK-67 | Clean Code: Gom Type Dùng Chung Vào `src/lib/types.ts` & Loại `.remember/` Khỏi ESLint | 2026-11-14 | **PASS** | [shared-types-and-eslint-ignore.md](file:///D:/work/Stuff/badminton-schedualer/docs/tasks/shared-types-and-eslint-ignore.md) |
 | TASK-68 | Clean Code: Tách Page Chi Tiết Trận Đấu (Hook, Modal, Lightbox, FeeInput Dùng Chung) | 2026-11-14 | **PASS** | [split-match-detail-page.md](file:///D:/work/Stuff/badminton-schedualer/docs/tasks/split-match-detail-page.md) |
 | TASK-69 | Clean Code: Tách Trang Công Khai `/m/[matchId]` & Dùng Chung BillLightbox | 2026-11-14 | **PASS** | [split-public-match-page.md](file:///D:/work/Stuff/badminton-schedualer/docs/tasks/split-public-match-page.md) |
+| TASK-70 | Clean Code: Tách Trang Sổ Thu Tiền & Dùng Chung RemoveGuestModal | 2026-11-14 | **PASS** | [split-ledger-page.md](file:///D:/work/Stuff/badminton-schedualer/docs/tasks/split-ledger-page.md) |

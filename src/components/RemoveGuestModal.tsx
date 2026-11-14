@@ -1,7 +1,6 @@
 "use client";
 
 import { useI18n } from "@/lib/i18n";
-import type { MatchGuest } from "@/lib/types";
 
 export default function RemoveGuestModal({
   guest,
@@ -10,7 +9,7 @@ export default function RemoveGuestModal({
   onConfirm,
   onCancel,
 }: {
-  guest: MatchGuest;
+  guest: { name: string };
   isSelf: boolean;
   deleting: boolean;
   onConfirm: () => void;
