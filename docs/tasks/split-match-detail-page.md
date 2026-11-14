@@ -21,5 +21,6 @@
 
 ## QA
 - `git diff -w` trên `page.tsx`: chỉ còn import, lời gọi hook và props của component mới; phần còn lại chỉ đổi thụt lề. Các file mới đối chiếu với code gốc: giữ nguyên className, i18n key, query Supabase.
-- Playwright: đăng nhập tài khoản test thành công (dashboard hiển thị), nhưng tài khoản chưa có buổi đánh nên **chưa kiểm được tương tác** trang chi tiết (modal, lightbox, form chi phí) trên trình duyệt. Cần User tự xem nhanh.
+- Playwright (tài khoản test, tạo trận tạm rồi xóa, dọn xong 0 trận/0 guest còn lại, 0 lỗi console): trang tải đúng tiêu đề và danh sách 3 người; modal thêm người mở/đóng; modal xóa người xác nhận qua RPC `host_remove_guest` và danh sách cập nhật; form chi phí render 3 `FeeInput` với `py-3`, nhập 400/240/6 ra tiền sân 400.000, tiền cầu 120.000, tổng 520.000, chia đúng theo số người; nút khóa/mở đăng ký đổi trạng thái và lưu qua reload.
+- Chưa kiểm trên trình duyệt: `BillLightbox` (cần tải ảnh bill lên Storage, sẽ để lại file rác nên bỏ qua) và nút "Quyết toán". User nên xem nhanh lightbox bằng mắt.
 - Ghi chú nhỏ: `BillLightbox` nhận `onClose` inline nên effect chạy lại mỗi lần render của page; vô hại (cleanup khôi phục `overflow` trước khi đặt lại), có thể dọn ở TASK-73.
