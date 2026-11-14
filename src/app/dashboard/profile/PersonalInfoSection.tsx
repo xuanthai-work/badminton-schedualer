@@ -2,10 +2,14 @@
 
 import { useState } from "react";
 import { Save, UserCog } from "lucide-react";
-import { supabase } from "@/lib/supabaseClient";
 import { useI18n } from "@/lib/i18n";
 import ImageUpload from "@/components/ImageUpload";
-import type { ProfileRow } from "./useProfile";
+import type { ProfileRow } from "@/lib/types";
+import {
+  updateAvatarUrl,
+  updateUsername,
+  isUsernameAvailable,
+} from "@/lib/api/profile";
 
 const USERNAME_REGEX = /^[a-zA-Z0-9._-]{3,20}$/;
 
@@ -29,11 +33,7 @@ export default function PersonalInfoSection({
   );
 
   const persistAvatarUrl = async (url: string | null) => {
-    const { error: updateError } = await supabase
-      .from("users")
-      .update({ avatar_url: url })
-      .eq("id", userId);
-    if (updateError) throw new Error(updateError.message);
+    await updateAvatarUrl(userId, url);
     setProfile((p) => (p ? { ...p, avatarUrl: url } : p));
   };
 
@@ -49,21 +49,13 @@ export default function PersonalInfoSection({
     try {
       const current = profile?.username ?? "";
       if (trimmed.toLowerCase() !== current.toLowerCase()) {
-        const { data: avail, error: availError } = await supabase.rpc(
-          "is_username_available",
-          { target_username: trimmed }
-        );
-        if (availError) throw new Error(availError.message);
+        const avail = await isUsernameAvailable(trimmed);
         if (avail === false) {
           throw new Error(t("profile.errUsernameTaken"));
         }
       }
 
-      const { error: updateError } = await supabase
-        .from("users")
-        .update({ name: trimmed, username: trimmed })
-        .eq("id", userId);
-      if (updateError) throw new Error(updateError.message);
+      await updateUsername(userId, trimmed);
       setProfile((p) =>
         p ? { ...p, name: trimmed, username: trimmed } : p
       );

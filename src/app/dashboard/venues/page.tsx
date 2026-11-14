@@ -10,19 +10,13 @@ import {
   Plus,
   Trash2,
 } from "lucide-react";
-import { supabase } from "@/lib/supabaseClient";
 import { useI18n } from "@/lib/i18n";
 import { useConfirm } from "@/components/ConfirmProvider";
 import EmptyState from "@/components/EmptyState";
 import BottomNav from "@/components/BottomNav";
-
-type Venue = {
-  id: string;
-  userId: string;
-  name: string;
-  address: string | null;
-  mapsUrl: string | null;
-};
+import type { Venue } from "@/lib/types";
+import { getSessionUser } from "@/lib/api/auth";
+import { fetchVenues, saveVenue, deleteVenue } from "@/lib/api/venues";
 
 export default function VenuesPage() {
   const router = useRouter();
@@ -42,31 +36,18 @@ export default function VenuesPage() {
   const [mapsUrl, setMapsUrl] = useState("");
 
   const load = useCallback(async () => {
-    const { data, error: queryError } = await supabase
-      .from("venues")
-      .select("id, user_id, name, address, maps_url")
-      .order("name", { ascending: true });
-    if (queryError) throw queryError;
-    setVenues(
-      (data ?? []).map((row) => ({
-        id: row.id as string,
-        userId: row.user_id as string,
-        name: row.name as string,
-        address: (row.address as string | null) ?? null,
-        mapsUrl: (row.maps_url as string | null) ?? null,
-      }))
-    );
+    setVenues(await fetchVenues());
   }, []);
 
   useEffect(() => {
     const init = async () => {
       try {
-        const { data } = await supabase.auth.getSession();
-        if (!data.session?.user) {
+        const user = await getSessionUser();
+        if (!user) {
           router.replace("/");
           return;
         }
-        setUserId(data.session.user.id);
+        setUserId(user.id);
         await load();
       } catch (err) {
         setError(err instanceof Error ? err.message : t("venues.loadError"));
@@ -128,17 +109,12 @@ export default function VenuesPage() {
     setBusy(true);
     setError("");
     try {
-      const payload = {
-        user_id: userId,
+      await saveVenue(editingId, {
+        userId,
         name: trimmedName,
         address: address.trim() || null,
-        maps_url: trimmedUrl || null,
-        updated_at: new Date().toISOString(),
-      };
-      const { error: saveError } = editingId
-        ? await supabase.from("venues").update(payload).eq("id", editingId)
-        : await supabase.from("venues").insert(payload);
-      if (saveError) throw new Error(saveError.message);
+        mapsUrl: trimmedUrl || null,
+      });
       close();
       await load();
     } catch (err) {
@@ -158,11 +134,7 @@ export default function VenuesPage() {
     )
       return;
     try {
-      const { error: deleteError } = await supabase
-        .from("venues")
-        .delete()
-        .eq("id", venue.id);
-      if (deleteError) throw new Error(deleteError.message);
+      await deleteVenue(venue.id);
       setVenues((prev) => prev.filter((v) => v.id !== venue.id));
     } catch (err) {
       setError(err instanceof Error ? err.message : t("venues.errDelete"));

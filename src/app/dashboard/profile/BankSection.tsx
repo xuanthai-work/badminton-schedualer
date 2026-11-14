@@ -2,11 +2,11 @@
 
 import { useState } from "react";
 import { Landmark, Save } from "lucide-react";
-import { supabase } from "@/lib/supabaseClient";
 import { useI18n } from "@/lib/i18n";
 import { BANKS } from "@/lib/banks";
 import SelectField from "@/components/SelectField";
-import type { ProfileRow } from "./useProfile";
+import type { ProfileRow } from "@/lib/types";
+import { updateBankInfo } from "@/lib/api/profile";
 
 export default function BankSection({
   userId,
@@ -35,22 +35,18 @@ export default function BankSection({
     setBankMsg(null);
     try {
       const payload = {
-        bank_id: bankId || null,
-        bank_account: bankAccount.trim() || null,
-        bank_account_name: bankAccountName.trim() || null,
+        bankId: bankId || null,
+        bankAccount: bankAccount.trim() || null,
+        bankAccountName: bankAccountName.trim() || null,
       };
-      const { error: updateError } = await supabase
-        .from("users")
-        .update(payload)
-        .eq("id", userId);
-      if (updateError) throw new Error(updateError.message);
+      await updateBankInfo(userId, payload);
       setProfile((p) =>
         p
           ? {
               ...p,
-              bankId: payload.bank_id,
-              bankAccount: payload.bank_account,
-              bankAccountName: payload.bank_account_name,
+              bankId: payload.bankId,
+              bankAccount: payload.bankAccount,
+              bankAccountName: payload.bankAccountName,
             }
           : p
       );

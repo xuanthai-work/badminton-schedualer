@@ -3,8 +3,8 @@
 import { useRef, useState } from "react";
 import Image from "next/image";
 import { Camera, ImagePlus, Trash2 } from "lucide-react";
-import { supabase } from "@/lib/supabaseClient";
 import { useI18n } from "@/lib/i18n";
+import { uploadPublicFile } from "@/lib/api/storage";
 
 type Props = {
   userId: string;
@@ -70,19 +70,14 @@ export default function ImageUpload({
       const safeExt = ext.slice(1);
       const path = `${userId}/${prefix}-${Date.now()}.${safeExt}`;
 
-      const { error: uploadError } = await supabase.storage
-        .from(bucket)
-        .upload(path, file, {
-          contentType: file.type,
-          upsert: false,
-          cacheControl: "3600",
-        });
-      if (uploadError) throw new Error(uploadError.message);
+      const url = await uploadPublicFile(bucket, path, file, {
+        contentType: file.type,
+        upsert: false,
+        cacheControl: "3600",
+      });
+      if (!url) throw new Error(t("upload.errNoUrl"));
 
-      const { data } = supabase.storage.from(bucket).getPublicUrl(path);
-      if (!data.publicUrl) throw new Error(t("upload.errNoUrl"));
-
-      await onUploaded(data.publicUrl);
+      await onUploaded(url);
     } catch (err) {
       setError(err instanceof Error ? err.message : t("upload.errUpload"));
     } finally {

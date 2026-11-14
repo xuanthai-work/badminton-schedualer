@@ -76,4 +76,24 @@ export type HostMatchListItem = {
   attendees: number;
 };
 
+export type ProfileRow = {
+  name: string;
+  username: string;
+  email: string;
+  bankId: string | null;
+  bankAccount: string | null;
+  bankAccountName: string | null;
+  avatarUrl: string | null;
+};
+
+export type VenueOption = {
+  id: string;
+  name: string;
+  address: string | null;
+  mapsUrl: string | null;
+};
+
+export type Venue = VenueOption & { userId: string };
+
+
 

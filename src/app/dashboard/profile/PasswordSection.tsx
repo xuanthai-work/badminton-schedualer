@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import { KeyRound } from "lucide-react";
-import { supabase } from "@/lib/supabaseClient";
 import { useI18n } from "@/lib/i18n";
+import { updatePassword } from "@/lib/api/auth";
 
 export default function PasswordSection() {
   const { t } = useI18n();
@@ -28,10 +28,7 @@ export default function PasswordSection() {
     }
     setPwBusy(true);
     try {
-      const { error: updateError } = await supabase.auth.updateUser({
-        password: newPassword,
-      });
-      if (updateError) throw new Error(updateError.message);
+      await updatePassword(newPassword);
       setPwMsg(t("profile.pwChanged"));
       setNewPassword("");
       setConfirmPassword("");

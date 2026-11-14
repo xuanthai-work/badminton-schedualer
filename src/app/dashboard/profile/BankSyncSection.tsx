@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 import { Download, Link2, Smartphone } from "lucide-react";
-import { supabase } from "@/lib/supabaseClient";
 import { useI18n } from "@/lib/i18n";
 import SyncBindModal from "./SyncBindModal";
+import { getAccessToken } from "@/lib/api/auth";
 
 export default function BankSyncSection({
   userId,
@@ -45,8 +45,7 @@ export default function BankSyncSection({
     if (syncConfig) return;
     setSyncLoading(true);
     try {
-      const { data: sessionData } = await supabase.auth.getSession();
-      const token = sessionData.session?.access_token;
+      const token = await getAccessToken();
       const res = await fetch("/api/bank-sync/config", {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });

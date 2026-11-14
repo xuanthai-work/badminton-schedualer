@@ -2,18 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { supabase } from "@/lib/supabaseClient";
 import { useI18n } from "@/lib/i18n";
-
-export type ProfileRow = {
-  name: string;
-  username: string;
-  email: string;
-  bankId: string | null;
-  bankAccount: string | null;
-  bankAccountName: string | null;
-  avatarUrl: string | null;
-};
+import type { ProfileRow } from "@/lib/types";
+import { getSessionUser } from "@/lib/api/auth";
+import { fetchProfile } from "@/lib/api/profile";
 
 export default function useProfile() {
   const router = useRouter();
@@ -28,35 +20,18 @@ export default function useProfile() {
   useEffect(() => {
     const init = async () => {
       try {
-        const { data } = await supabase.auth.getSession();
-        if (!data.session?.user) {
+        const u = await getSessionUser();
+        if (!u) {
           router.replace("/");
           return;
         }
-        const u = data.session.user;
         setUserId(u.id);
         setAuthEmail(u.email ?? "");
 
-        const { data: row, error: queryError } = await supabase
-          .from("users")
-          .select(
-            "name, username, email, bank_id, bank_account, bank_account_name, avatar_url"
-          )
-          .eq("id", u.id)
-          .maybeSingle();
-        if (queryError) throw queryError;
+        const row = await fetchProfile(u.id);
         if (!row) throw new Error(t("profile.errProfileNotFound"));
 
-        const profileRow: ProfileRow = {
-          name: row.name,
-          username: row.username ?? "",
-          email: row.email,
-          bankId: row.bank_id ?? null,
-          bankAccount: row.bank_account ?? null,
-          bankAccountName: row.bank_account_name ?? null,
-          avatarUrl: row.avatar_url ?? null,
-        };
-        setProfile(profileRow);
+        setProfile(row);
       } catch (err) {
         setError(err instanceof Error ? err.message : t("profile.errLoad"));
       } finally {

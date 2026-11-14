@@ -157,3 +157,57 @@ export async function fetchHostMatches(
   });
 }
 
+export async function createMatch(input: {
+  title: string;
+  date: string;
+  time: string;
+  endTime: string;
+  location: string;
+  locationUrl: string | null;
+  createdBy: string;
+}): Promise<string | null> {
+  const { data, error: insertError } = await supabase
+    .from("matches")
+    .insert({
+      title: input.title,
+      match_date: input.date,
+      match_time: input.time,
+      match_end_time: input.endTime,
+      location: input.location,
+      location_url: input.locationUrl,
+      created_by: input.createdBy,
+    })
+    .select("id")
+    .single();
+
+  if (insertError) throw new Error(insertError.message);
+  return data?.id ?? null;
+}
+
+export async function updateMatchDetails(
+  matchId: string,
+  input: {
+    title: string;
+    date: string;
+    time: string;
+    endTime: string;
+    location: string;
+    locationUrl: string | null;
+  }
+): Promise<void> {
+  const { error: updateError } = await supabase
+    .from("matches")
+    .update({
+      title: input.title,
+      match_date: input.date,
+      match_time: input.time,
+      match_end_time: input.endTime,
+      location: input.location,
+      location_url: input.locationUrl,
+    })
+    .eq("id", matchId);
+
+  if (updateError) throw new Error(updateError.message);
+}
+
+

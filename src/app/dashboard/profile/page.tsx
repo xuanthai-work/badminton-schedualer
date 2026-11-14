@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronRight, Globe, LogOut, MapPin } from "lucide-react";
-import { supabase } from "@/lib/supabaseClient";
 import { useI18n } from "@/lib/i18n";
 import { LANGS } from "@/lib/i18n/translations";
 import BottomNav from "@/components/BottomNav";
@@ -13,6 +12,7 @@ import PersonalInfoSection from "./PersonalInfoSection";
 import BankSection from "./BankSection";
 import PasswordSection from "./PasswordSection";
 import BankSyncSection from "./BankSyncSection";
+import { signOut } from "@/lib/api/auth";
 
 export default function ProfilePage() {
   const router = useRouter();
@@ -22,7 +22,7 @@ export default function ProfilePage() {
     useProfile();
 
   const handleSignOut = async () => {
-    await supabase.auth.signOut();
+    await signOut();
     router.replace("/");
   };
 

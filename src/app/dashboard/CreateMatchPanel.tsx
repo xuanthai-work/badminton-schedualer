@@ -5,21 +5,19 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
-import { supabase } from "@/lib/supabaseClient";
 import { useI18n } from "@/lib/i18n";
 import DateField from "@/components/DateField";
 import TimeField from "@/components/TimeField";
 import SelectField from "@/components/SelectField";
+import type { VenueOption } from "@/lib/types";
+import { getCurrentUser } from "@/lib/api/auth";
+import { fetchUserSummary } from "@/lib/api/profile";
+import { createMatch } from "@/lib/api/match";
+import { guestRsvp } from "@/lib/api/guest";
+import { fetchVenueOptions } from "@/lib/api/venues";
 
 type Props = {
   onCreated?: () => void;
-};
-
-type Venue = {
-  id: string;
-  name: string;
-  address: string | null;
-  mapsUrl: string | null;
 };
 
 export default function CreateMatchPanel({ onCreated }: Props) {
@@ -30,7 +28,7 @@ export default function CreateMatchPanel({ onCreated }: Props) {
   const [time, setTime] = useState("");
   const [endTime, setEndTime] = useState("");
   const [venueId, setVenueId] = useState("");
-  const [venues, setVenues] = useState<Venue[]>([]);
+  const [venues, setVenues] = useState<VenueOption[]>([]);
   const [venuesLoading, setVenuesLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -54,19 +52,9 @@ export default function CreateMatchPanel({ onCreated }: Props) {
     let active = true;
     const run = async () => {
       setVenuesLoading(true);
-      const { data } = await supabase
-        .from("venues")
-        .select("id, name, address, maps_url")
-        .order("name", { ascending: true });
+      const data = await fetchVenueOptions();
       if (!active) return;
-      setVenues(
-        (data ?? []).map((row) => ({
-          id: row.id as string,
-          name: row.name as string,
-          address: (row.address as string | null) ?? null,
-          mapsUrl: (row.maps_url as string | null) ?? null,
-        }))
-      );
+      setVenues(data);
       setVenuesLoading(false);
     };
     void run();
@@ -98,8 +86,8 @@ export default function CreateMatchPanel({ onCreated }: Props) {
 
     setSubmitting(true);
     try {
-      const { data: userData } = await supabase.auth.getUser();
-      const uid = userData.user?.id;
+      const user = await getCurrentUser();
+      const uid = user?.id;
       if (!uid) {
         throw new Error(t("matches.errCreate"));
       }
@@ -111,49 +99,38 @@ export default function CreateMatchPanel({ onCreated }: Props) {
         year: "numeric",
       });
 
-      const { data, error: insertError } = await supabase
-        .from("matches")
-        .insert({
-          title,
-          match_date: date,
-          match_time: time,
-          match_end_time: endTime,
-          location,
-          location_url: locationUrl,
-          created_by: uid,
-        })
-        .select("id")
-        .single();
-
-      if (insertError) {
-        throw new Error(insertError.message);
-      }
+      const matchId = await createMatch({
+        title,
+        date,
+        time,
+        endTime,
+        location,
+        locationUrl,
+        createdBy: uid,
+      });
 
       // Auto-add the host to the participant list so a fresh match already
       // shows one attendee (and the host never owes themselves).
-      if (data?.id) {
-        const { data: hostProfile } = await supabase
-          .from("users")
-          .select("name")
-          .eq("id", uid)
-          .maybeSingle();
+      if (matchId) {
+        const summary = await fetchUserSummary(uid);
         const hostName =
-          hostProfile?.name?.trim() ||
-          userData.user?.email?.split("@")[0] ||
+          summary?.name?.trim() ||
+          user?.email?.split("@")[0] ||
           "Host";
-        await supabase.rpc("guest_rsvp", {
-          p_match_id: data.id,
-          p_guest_id: uid,
-          p_name: hostName,
-          p_status: "yes",
-          p_secret: null,
-        });
+        // Note: Errors in guest_rsvp for the host are deliberately ignored to preserve existing behavior.
+        await guestRsvp({
+          matchId,
+          guestId: uid,
+          name: hostName,
+          status: "yes",
+          secret: null,
+        }).catch(() => undefined);
       }
 
       close();
       onCreated?.();
-      if (data?.id) {
-        router.push(`/dashboard/matches/${data.id}`);
+      if (matchId) {
+        router.push(`/dashboard/matches/${matchId}`);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : t("matches.errCreate"));

@@ -3,18 +3,13 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Pencil } from "lucide-react";
-import { supabase } from "@/lib/supabaseClient";
 import { useI18n } from "@/lib/i18n";
 import DateField from "@/components/DateField";
 import TimeField from "@/components/TimeField";
 import SelectField from "@/components/SelectField";
-
-type Venue = {
-  id: string;
-  name: string;
-  address: string | null;
-  mapsUrl: string | null;
-};
+import type { VenueOption } from "@/lib/types";
+import { fetchVenueOptions } from "@/lib/api/venues";
+import { updateMatchDetails } from "@/lib/api/match";
 
 // Synthetic option used when the match's venue is not saved in `venues` yet.
 const CURRENT_VENUE_ID = "__current_match_venue__";
@@ -42,7 +37,7 @@ export default function EditMatchPanel({ match, onSaved }: Props) {
   const [endTime, setEndTime] = useState("");
   const [venueId, setVenueId] = useState("");
   const [initialVenueId, setInitialVenueId] = useState("");
-  const [venues, setVenues] = useState<Venue[]>([]);
+  const [venues, setVenues] = useState<VenueOption[]>([]);
   const [venuesLoading, setVenuesLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -66,17 +61,9 @@ export default function EditMatchPanel({ match, onSaved }: Props) {
     let active = true;
     const run = async () => {
       setVenuesLoading(true);
-      const { data } = await supabase
-        .from("venues")
-        .select("id, name, address, maps_url")
-        .order("name", { ascending: true });
+      const data = await fetchVenueOptions();
       if (!active) return;
-      const list: Venue[] = (data ?? []).map((row) => ({
-        id: row.id as string,
-        name: row.name as string,
-        address: (row.address as string | null) ?? null,
-        mapsUrl: (row.maps_url as string | null) ?? null,
-      }));
+      const list: VenueOption[] = [...data];
       const isUnselected = match.location.trim() === t("venues.unselected");
       const matched = list.find((v) => v.name === match.location);
       const currentName = match.location.trim();
@@ -140,21 +127,14 @@ export default function EditMatchPanel({ match, onSaved }: Props) {
         year: "numeric",
       });
 
-      const { error: updateError } = await supabase
-        .from("matches")
-        .update({
-          title: computedTitle,
-          match_date: date,
-          match_time: time,
-          match_end_time: endTime,
-          location: chosenVenue ? chosenVenue.name : t("venues.unselected"),
-          location_url: locationUrl,
-        })
-        .eq("id", match.id);
-
-      if (updateError) {
-        throw new Error(updateError.message);
-      }
+      await updateMatchDetails(match.id, {
+        title: computedTitle,
+        date,
+        time,
+        endTime,
+        location: chosenVenue ? chosenVenue.name : t("venues.unselected"),
+        locationUrl,
+      });
 
       close();
       onSaved();
