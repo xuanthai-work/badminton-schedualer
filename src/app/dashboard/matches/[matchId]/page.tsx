@@ -26,7 +26,7 @@ import EditMatchPanel from "./EditMatchPanel";
 import ParticipantList from "./ParticipantList";
 import RemoveGuestModal from "./RemoveGuestModal";
 import AddGuestModal from "./AddGuestModal";
-import BillLightbox from "./BillLightbox";
+import BillLightbox from "@/components/BillLightbox";
 import useMatchDetail from "./useMatchDetail";
 import {
   BILL_BUCKET,
