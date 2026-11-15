@@ -36,10 +36,12 @@ const randomSuffix = () =>
 const isUniqueViolation = (error: { code?: string } | null | undefined) =>
   Boolean(error && error.code === "23505");
 
-export const ensureUserProfile = async (user: User) => {
+export type UserSummary = { name: string | null; avatarUrl: string | null };
+
+export const ensureUserProfile = async (user: User): Promise<UserSummary> => {
   const { data, error } = await supabase
     .from("users")
-    .select("id")
+    .select("id, name, avatar_url")
     .eq("id", user.id)
     .maybeSingle();
 
@@ -47,7 +49,12 @@ export const ensureUserProfile = async (user: User) => {
     throw error;
   }
 
-  if (data) return;
+  if (data) {
+    return {
+      name: (data.name as string | null) ?? null,
+      avatarUrl: (data.avatar_url as string | null) ?? null,
+    };
+  }
 
   if (!user.email) {
     throw new Error("Supabase user is missing an email address.");
@@ -77,7 +84,7 @@ export const ensureUserProfile = async (user: User) => {
       .from("users")
       .insert({ ...baseRow, username });
 
-    if (!insertError) return;
+    if (!insertError) return { name: baseRow.name, avatarUrl: null };
     if (!isUniqueViolation(insertError)) {
       throw insertError;
     }

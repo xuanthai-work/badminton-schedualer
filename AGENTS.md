@@ -24,6 +24,7 @@ This version has breaking changes — APIs, conventions, and file structure may 
 - UI là PWA dark-theme (neon lime), mobile-first, dùng Tailwind v4 và `lucide-react`; component dùng chung ở `src/components/` (`SelectField`, `DateField`, `TimeField`, `ConfirmProvider`, `ToastProvider`...) thay vì phần tử form thô.
 - Phản hồi xúc giác qua `triggerHaptic` (`src/lib/haptics.ts`) sau thao tác thành công (suy đoán, cần user xác nhận).
 - Địa điểm của trận chỉ hiện nút mở Google Maps (`MapsLinkButton`), không nhúng hay vẽ bản đồ xem trước (link rút gọn của Google không có tọa độ). Trang trận đã chốt của người chơi không hiện nút này.
+- Tải dữ liệu trang: các truy vấn Supabase độc lập chạy song song bằng `Promise.all`, chỉ nối tiếp khi truy vấn sau cần kết quả của truy vấn trước (mỗi vòng gọi mất khoảng 80–100 ms).
 
 ## Chuẩn UI
 

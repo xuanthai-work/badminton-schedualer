@@ -16,17 +16,32 @@ export async function fetchMatchDetail(
   guests: MatchGuest[];
   expense: MatchExpense | null;
 } | null> {
-  const { data: matchRow, error: matchError } = await supabase
-    .from("matches")
-    .select(
-      "id, title, match_date, match_time, match_end_time, location, location_url, court_bill_url, status, rsvp_locked, created_by"
-    )
-    .eq("id", matchId)
-    .maybeSingle();
+  const [matchRes, guestRes, expenseRes] = await Promise.all([
+    supabase
+      .from("matches")
+      .select(
+        "id, title, match_date, match_time, match_end_time, location, location_url, court_bill_url, status, rsvp_locked, created_by"
+      )
+      .eq("id", matchId)
+      .maybeSingle(),
+    supabase
+      .from("match_guests")
+      .select("guest_id, name, status, payment_status")
+      .eq("match_id", matchId)
+      .order("created_at", { ascending: true }),
+    supabase
+      .from("expenses")
+      .select("court_fee, shuttle_fee, total_amount, fee_per_person")
+      .eq("match_id", matchId)
+      .maybeSingle(),
+  ]);
 
-  if (matchError) throw matchError;
-  if (!matchRow) return null;
+  if (matchRes.error) throw matchRes.error;
+  if (!matchRes.data) return null;
+  if (guestRes.error) throw guestRes.error;
+  if (expenseRes.error) throw expenseRes.error;
 
+  const matchRow = matchRes.data;
   const match: HostMatch = {
     id: matchRow.id,
     title: matchRow.title ?? untitledTitle,
@@ -41,14 +56,7 @@ export async function fetchMatchDetail(
     createdBy: matchRow.created_by ?? null,
   };
 
-  const { data: guestRows, error: guestError } = await supabase
-    .from("match_guests")
-    .select("guest_id, name, status, payment_status")
-    .eq("match_id", matchId)
-    .order("created_at", { ascending: true });
-
-  if (guestError) throw guestError;
-
+  const guestRows = guestRes.data;
   const guests: MatchGuest[] = (guestRows ?? []).map((row) => ({
     guestId: row.guest_id as string,
     name: row.name as string,
@@ -56,14 +64,7 @@ export async function fetchMatchDetail(
     paymentStatus: row.payment_status as PaymentStatus,
   }));
 
-  const { data: expenseRow, error: expenseError } = await supabase
-    .from("expenses")
-    .select("court_fee, shuttle_fee, total_amount, fee_per_person")
-    .eq("match_id", matchId)
-    .maybeSingle();
-
-  if (expenseError) throw expenseError;
-
+  const expenseRow = expenseRes.data;
   const expense: MatchExpense | null = expenseRow
     ? {
         courtFee: Number(expenseRow.court_fee),

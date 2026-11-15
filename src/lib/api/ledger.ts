@@ -9,14 +9,24 @@ function one<T>(value: T | T[] | null | undefined): T | null {
 export async function fetchLedger(userId: string): Promise<LedgerMatch[]> {
   const base = new Map<string, LedgerMatch>();
 
-  // Matches I host that have been settled.
-  const { data: matchRows, error: matchError } = await supabase
-    .from("matches")
-    .select(
-      "id, match_date, match_time, match_end_time, location, expenses ( court_fee, shuttle_fee, total_amount, fee_per_person )"
-    )
-    .eq("created_by", userId)
-    .eq("status", "closed");
+  // Matches I host (closed) and expenses where I am the payee run in parallel.
+  const [matchRes, payeeRes] = await Promise.all([
+    supabase
+      .from("matches")
+      .select(
+        "id, match_date, match_time, match_end_time, location, expenses ( court_fee, shuttle_fee, total_amount, fee_per_person )"
+      )
+      .eq("created_by", userId)
+      .eq("status", "closed"),
+    supabase
+      .from("expenses")
+      .select(
+        "match_id, court_fee, shuttle_fee, total_amount, fee_per_person, matches ( id, match_date, match_time, match_end_time, location, status )"
+      )
+      .eq("payee_id", userId),
+  ]);
+
+  const { data: matchRows, error: matchError } = matchRes;
   if (matchError) throw matchError;
 
   (matchRows ?? []).forEach((row) => {
@@ -53,12 +63,7 @@ export async function fetchLedger(userId: string): Promise<LedgerMatch[]> {
 
   // Also include matches where I'm the payee.
   // Note: Errors are deliberately ignored here to match existing behavior.
-  const { data: payeeRows } = await supabase
-    .from("expenses")
-    .select(
-      "match_id, court_fee, shuttle_fee, total_amount, fee_per_person, matches ( id, match_date, match_time, match_end_time, location, status )"
-    )
-    .eq("payee_id", userId);
+  const { data: payeeRows } = payeeRes;
 
   (payeeRows ?? []).forEach((row) => {
     const match = one(

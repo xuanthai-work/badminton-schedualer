@@ -22,7 +22,6 @@ import PullToRefresh from "@/components/PullToRefresh";
 import CreateMatchPanel from "./CreateMatchPanel";
 import { getSessionUser } from "@/lib/api/auth";
 import { fetchHostMatches, deleteMatch } from "@/lib/api/match";
-import { fetchUserSummary } from "@/lib/api/profile";
 import { subscribeToTables } from "@/lib/api/realtime";
 import type { HostMatchListItem } from "@/lib/types";
 
@@ -66,17 +65,18 @@ export default function DashboardPage() {
           return;
         }
 
-        await ensureUserProfile(user);
         const uid = user.id;
         setUserId(uid);
 
-        const summary = await fetchUserSummary(uid);
-        if (summary?.name) {
+        // Hồ sơ và danh sách trận chỉ cần uid, nên chạy song song (1 vòng thay vì 3).
+        const [summary] = await Promise.all([
+          ensureUserProfile(user),
+          loadMatches(uid),
+        ]);
+        if (summary.name) {
           setDisplayName(summary.name);
         }
-        setAvatarUrl(summary?.avatarUrl ?? null);
-
-        await loadMatches(uid);
+        setAvatarUrl(summary.avatarUrl);
       } catch (err) {
         setError(err instanceof Error ? err.message : t("dashboard.loadError"));
       } finally {
