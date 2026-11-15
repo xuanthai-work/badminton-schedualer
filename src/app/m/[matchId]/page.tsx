@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Image from "next/image";
 import { useParams } from "next/navigation";
 import {
@@ -30,7 +30,12 @@ export default function PublicMatchPage() {
   const { t, formatMatchHeading } = useI18n();
 
   const { data, loading, error, setError, load } = usePublicMatch(matchId);
-  const { identity, saveIdentity, clearIdentity } = useGuestIdentity();
+  const { identity, lastName, saveIdentity, clearIdentity, adoptLegacy } =
+    useGuestIdentity(matchId);
+
+  useEffect(() => {
+    if (data) adoptLegacy(data.guests.map((g) => g.guestId));
+  }, [data, adoptLegacy]);
 
   const [busy, setBusy] = useState(false);
   const [dialogStatus, setDialogStatus] = useState<"yes" | "no" | null | "rename">(
@@ -41,7 +46,11 @@ export default function PublicMatchPage() {
   const [showListManual, setShowListManual] = useState(false);
   const [showBillLightbox, setShowBillLightbox] = useState(false);
 
-  const submitRsvp = async (id: string, name: string, status: "yes" | "no") => {
+  const submitRsvp = async (
+    id: string,
+    name: string,
+    status: "yes" | "no"
+  ): Promise<boolean> => {
     triggerHaptic("light");
     setBusy(true);
     setError("");
@@ -73,7 +82,7 @@ export default function PublicMatchPage() {
           setError("");
           triggerHaptic("warning");
           await load();
-          return;
+          return false;
         }
         throw err;
       }
@@ -84,9 +93,11 @@ export default function PublicMatchPage() {
       }
       await load();
       triggerHaptic("success");
+      return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : t("publicMatch.errRsvp"));
       triggerHaptic("warning");
+      return false;
     } finally {
       setBusy(false);
     }
@@ -98,7 +109,7 @@ export default function PublicMatchPage() {
       await submitRsvp(identity.id, identity.name, status);
       return;
     }
-    setNameInput("");
+    setNameInput(lastName);
     setDialogStatus(status);
   };
 
@@ -124,7 +135,6 @@ export default function PublicMatchPage() {
         return;
       }
     }
-    saveIdentity({ id, name });
     setDialogStatus(null);
     if (dialogStatus === "yes" || dialogStatus === "no") {
       await submitRsvp(id, name, dialogStatus);
@@ -134,6 +144,17 @@ export default function PublicMatchPage() {
         await submitRsvp(id, name, current.status);
       }
     }
+  };
+
+  const handleNotMe = async () => {
+    if (busy || !identity) return;
+    // Đang đăng ký dưới tên sai thì hủy dòng đó trước, tránh để lại người "ma" trong danh sách.
+    if (myGuest?.status === "yes") {
+      const ok = await submitRsvp(identity.id, identity.name, "no");
+      if (!ok) return;
+    }
+    clearIdentity({ forgetName: true });
+    setSelectedGuestId(null);
   };
 
   const match = data?.match ?? null;
@@ -257,6 +278,19 @@ export default function PublicMatchPage() {
                   <h2 className="text-center text-lg font-semibold">
                     {t("publicMatch.rsvpQuestion")}
                   </h2>
+                  {identity && (
+                    <p className="mt-2 flex flex-wrap items-center justify-center gap-x-2 text-xs text-slate-400">
+                      <span>{t("publicMatch.usingName", { name: identity.name })}</span>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void handleNotMe()}
+                        className="font-semibold text-lime-300 underline-offset-2 hover:underline disabled:opacity-60"
+                      >
+                        {t("publicMatch.notMe")}
+                      </button>
+                    </p>
+                  )}
                   {myGuest?.status === "yes" && identity ? (
                     <div className="mt-4 space-y-3">
                       <p className="flex items-center justify-center gap-2 rounded-xl bg-emerald-500/15 px-3 py-3 text-sm font-semibold text-emerald-300">
