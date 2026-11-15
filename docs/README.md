@@ -90,3 +90,4 @@ Thư mục lưu trữ tài liệu kỹ thuật và lịch sử các task đã ho
 | TASK-79 | Che `guest_secret` Sang Bảng Riêng `match_guest_secrets`, Xóa RPC `guest_submit_payment` | 2026-11-15 | **PASS** | [hide-guest-secret.md](file:///D:/work/Stuff/badminton-schedualer/docs/tasks/hide-guest-secret.md) |
 | TASK-80 | Máy Đã Nhớ Tên Thì "Tham Gia" Đăng Ký Ngay, Không Qua Hộp Thoại | 2026-11-15 | **PASS** | [remembered-name-one-tap-join.md](file:///D:/work/Stuff/badminton-schedualer/docs/tasks/remembered-name-one-tap-join.md) |
 | TASK-81 | Trang `/me` Gom Khoản Chưa Trả Của Người Chơi + Dải Nhắc Trên Trang Trận | 2026-11-15 | **PASS** | [my-unpaid-debts.md](file:///D:/work/Stuff/badminton-schedualer/docs/tasks/my-unpaid-debts.md) |
+| TASK-82 | Bản Đồ Xem Trước Tự Vẽ Từ Ô OpenStreetMap (Bỏ Iframe Google), Ẩn Bản Đồ Ở Trang Trận Đã Chốt | 2026-11-15 | **PASS** | [map-preview-osm-tiles.md](file:///D:/work/Stuff/badminton-schedualer/docs/tasks/map-preview-osm-tiles.md) |

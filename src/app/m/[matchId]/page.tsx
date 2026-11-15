@@ -280,7 +280,7 @@ export default function PublicMatchPage() {
                   </p>
                 </div>
 
-                {match.locationUrl && (
+                {match.locationUrl && match.status !== "closed" && (
                   <div className="mt-4">
                     <MapsPreview url={match.locationUrl} />
                   </div>
