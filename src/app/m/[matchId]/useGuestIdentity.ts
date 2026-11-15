@@ -46,6 +46,11 @@ function readMap(): Record<string, Identity> {
   return out;
 }
 
+// Toàn bộ danh tính đã lưu trên máy (matchId → Identity). Chỉ gọi trong effect/handler (cần window).
+export function readAllIdentities(): Record<string, Identity> {
+  return readMap();
+}
+
 function writeMap(map: Record<string, Identity>) {
   try {
     window.localStorage.setItem(MAP_KEY, JSON.stringify(map));

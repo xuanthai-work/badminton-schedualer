@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
   CheckCircle2,
@@ -21,17 +22,20 @@ import GuestPayment from "./GuestPayment";
 import NameDialog from "./NameDialog";
 import usePublicMatch from "./usePublicMatch";
 import useGuestIdentity, { newGuestId } from "./useGuestIdentity";
+import useMyDebts from "./useMyDebts";
 import { guestRsvp } from "@/lib/api/guest";
 import { hasErrorCode } from "@/lib/api/errors";
 
 export default function PublicMatchPage() {
   const params = useParams<{ matchId: string }>();
   const matchId = params?.matchId;
-  const { t, formatMatchHeading } = useI18n();
+  const { t, formatMatchHeading, formatVnd } = useI18n();
 
   const { data, loading, error, setError, load } = usePublicMatch(matchId);
   const { identity, lastName, saveIdentity, clearIdentity, adoptLegacy } =
     useGuestIdentity(matchId);
+  const { debts: myDebts } = useMyDebts();
+  const otherDebts = myDebts.filter((d) => d.matchId !== matchId);
 
   useEffect(() => {
     if (data) adoptLegacy(data.guests.map((g) => g.guestId));
@@ -241,6 +245,23 @@ export default function PublicMatchPage() {
               </header>
 
               {error && <p className="text-sm text-rose-400">{error}</p>}
+
+              {otherDebts.length > 0 && (
+                <Link
+                  href="/me"
+                  className="flex items-center justify-between gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm font-semibold text-amber-200 transition hover:border-amber-400/50 active:scale-[0.99]"
+                >
+                  <span>
+                    {t("myDebts.bannerText", {
+                      count: otherDebts.length,
+                      amount: formatVnd(otherDebts.reduce((sum, d) => sum + d.amount, 0)),
+                    })}
+                  </span>
+                  <span className="shrink-0 text-xs uppercase tracking-[0.15em] text-amber-300">
+                    {t("myDebts.bannerCta")}
+                  </span>
+                </Link>
+              )}
 
               <section className="glass-panel rounded-2xl p-5">
                 <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
