@@ -109,7 +109,24 @@ export default function PublicMatchPage() {
       await submitRsvp(identity.id, identity.name, status);
       return;
     }
-    setNameInput(lastName);
+    // Máy đã nhớ tên: đăng ký ngay bằng tên đó (sửa bằng "Không phải tôi").
+    const remembered = lastName.trim();
+    if (remembered) {
+      const isDuplicate =
+        status === "yes" &&
+        data?.guests.some(
+          (g) =>
+            g.status === "yes" &&
+            g.name.trim().toLowerCase() === remembered.toLowerCase()
+        );
+      if (!isDuplicate) {
+        await submitRsvp(newGuestId(), remembered, status);
+        return;
+      }
+      // Trùng tên với người khác trong trận này: báo lỗi và mở hộp thoại để đổi tên.
+      setError(t("publicMatch.errDuplicateName"));
+    }
+    setNameInput(remembered);
     setDialogStatus(status);
   };
 
