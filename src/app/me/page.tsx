@@ -8,7 +8,7 @@ import useMyDebts from "@/app/m/[matchId]/useMyDebts";
 
 export default function MyDebtsPage() {
   const { t, formatVnd, formatMatchHeading } = useI18n();
-  const { debts, loading, partialError, reload } = useMyDebts();
+  const { debts, loading, partialError, reload } = useMyDebts({ refreshMinMs: 3000 });
 
   const totalAmount = debts.reduce((sum, d) => sum + d.amount, 0);
 

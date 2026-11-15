@@ -34,7 +34,11 @@ export default function PublicMatchPage() {
   const { data, loading, error, setError, load } = usePublicMatch(matchId);
   const { identity, lastName, saveIdentity, clearIdentity, adoptLegacy } =
     useGuestIdentity(matchId);
-  const { debts: myDebts } = useMyDebts();
+  const { debts: myDebts } = useMyDebts({
+    maxMatches: 10,
+    excludeMatchId: matchId,
+    enabled: Boolean(data),
+  });
   const otherDebts = myDebts.filter((d) => d.matchId !== matchId);
 
   useEffect(() => {
