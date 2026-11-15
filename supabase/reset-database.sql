@@ -19,6 +19,7 @@ drop table if exists
   public.notifications,
   public.push_subscriptions,
   public.recurring_schedules,
+  public.match_guest_secrets,
   public.match_guests,
   public.expenses,
   public.matches,
@@ -176,7 +177,6 @@ create table if not exists public.match_guests (
   id uuid primary key default gen_random_uuid(),
   match_id uuid not null references public.matches(id) on delete cascade,
   guest_id text not null,
-  guest_secret text not null default gen_random_uuid()::text,
   name text not null,
   status text not null check (status in ('yes', 'no')),
   payment_status text not null default 'unpaid'
@@ -185,9 +185,6 @@ create table if not exists public.match_guests (
   updated_at timestamptz not null default now(),
   unique (match_id, guest_id)
 );
-
-alter table public.match_guests
-  add column if not exists guest_secret text not null default gen_random_uuid()::text;
 
 create index if not exists match_guests_match_idx on public.match_guests (match_id);
 
@@ -200,6 +197,20 @@ create policy "Anyone can view match guests"
   using (true);
 
 grant select on public.match_guests to anon, authenticated;
+
+-- Private secrets table: RLS on, no policies, no grants => only
+-- security definer functions (owner) can read/write it.
+create table if not exists public.match_guest_secrets (
+  match_id uuid not null,
+  guest_id text not null,
+  secret text not null,
+  primary key (match_id, guest_id),
+  foreign key (match_id, guest_id)
+    references public.match_guests (match_id, guest_id) on delete cascade
+);
+
+alter table public.match_guest_secrets enable row level security;
+revoke all on public.match_guest_secrets from anon, authenticated;
 
 -- 6. Core table: expenses.
 create table if not exists public.expenses (
@@ -275,6 +286,7 @@ declare
   clean_guest text := nullif(trim(p_guest_id), '');
   clean_name text := nullif(trim(p_name), '');
   current_yes_count int;
+  guest_exists boolean;
   existing_secret text;
   effective_secret text;
   is_match_host boolean;
@@ -297,30 +309,35 @@ begin
     raise exception 'match_closed';
   end if;
 
-  -- Existing guest: only the host, the signed-in owner, or a matching secret
-  -- may modify the row.
-  select g.guest_secret into existing_secret
-  from public.match_guests g
-  where g.match_id = p_match_id and g.guest_id = clean_guest;
+  select exists (
+    select 1 from public.match_guests g
+    where g.match_id = p_match_id and g.guest_id = clean_guest
+  ) into guest_exists;
 
-  if is_locked is true and existing_secret is null and is_match_host is not true then
+  select s.secret into existing_secret
+  from public.match_guest_secrets s
+  where s.match_id = p_match_id and s.guest_id = clean_guest;
+
+  if is_locked is true and not guest_exists and is_match_host is not true then
     raise exception 'registration_locked';
   end if;
 
-  if existing_secret is not null then
+  -- Existing guest: only the host, the signed-in owner, or a matching secret
+  -- may modify the row. A new guest always gets a server-generated secret.
+  if guest_exists then
     if (auth.uid() is not null and clean_guest = auth.uid()::text)
        or (is_match_host is true)
-       or (p_secret is not null and p_secret = existing_secret) then
+       or (p_secret is not null and existing_secret is not null
+           and p_secret = existing_secret) then
       effective_secret := existing_secret;
     else
       raise exception 'unauthorized_guest';
     end if;
   else
-    effective_secret := coalesce(nullif(trim(p_secret), ''), gen_random_uuid()::text);
+    effective_secret := gen_random_uuid()::text;
   end if;
 
   if p_status = 'yes' then
-    -- Hard cap: at most 20 attendees (status = 'yes').
     select count(*) into current_yes_count
     from public.match_guests
     where match_id = p_match_id
@@ -331,9 +348,6 @@ begin
       raise exception 'match_full';
     end if;
 
-    -- Duplicate names are confusing for cost splits and payment tracking.
-    -- Only active attendees count; the guest's own row is excluded so they
-    -- can re-submit / rename to their current name.
     if exists (
       select 1 from public.match_guests
       where match_id = p_match_id
@@ -349,74 +363,24 @@ begin
     clean_name := left(clean_name, 60);
   end if;
 
-  insert into public.match_guests (match_id, guest_id, guest_secret, name, status, updated_at)
-  values (p_match_id, clean_guest, effective_secret, clean_name, p_status, now())
+  insert into public.match_guests (match_id, guest_id, name, status, updated_at)
+  values (p_match_id, clean_guest, clean_name, p_status, now())
   on conflict (match_id, guest_id) do update set
     name = excluded.name,
     status = excluded.status,
     updated_at = now();
+
+  if effective_secret is not null then
+    insert into public.match_guest_secrets (match_id, guest_id, secret)
+    values (p_match_id, clean_guest, effective_secret)
+    on conflict (match_id, guest_id) do nothing;
+  end if;
 
   return jsonb_build_object('status', p_status, 'name', clean_name, 'secret', effective_secret);
 end;
 $$;
 
 grant execute on function public.guest_rsvp(uuid, text, text, text, text) to anon, authenticated;
-
--- 9. Guest marks their share as transferred (match must be closed).
-drop function if exists public.guest_submit_payment(uuid, text);
-create or replace function public.guest_submit_payment(
-  p_match_id uuid,
-  p_guest_id text,
-  p_secret text default null
-)
-returns jsonb
-language plpgsql
-security definer
-set search_path = public
-as $$
-declare
-  match_status text;
-  guest_status text;
-  existing_secret text;
-  is_match_host boolean;
-begin
-  select m.status, (m.created_by = auth.uid())
-    into match_status, is_match_host
-  from public.matches m where m.id = p_match_id;
-
-  if match_status is null then
-    raise exception 'match_not_found';
-  end if;
-  if match_status <> 'closed' then
-    raise exception 'match_not_closed';
-  end if;
-
-  select g.status, g.guest_secret
-    into guest_status, existing_secret
-  from public.match_guests g
-  where g.match_id = p_match_id and g.guest_id = p_guest_id;
-  if guest_status is null or guest_status <> 'yes' then
-    raise exception 'guest_not_found';
-  end if;
-
-  -- Ownership check: the signed-in owner, the host, or a matching secret.
-  if not (
-    (auth.uid() is not null and p_guest_id = auth.uid()::text)
-    or (is_match_host is true)
-    or (p_secret is not null and p_secret = existing_secret)
-  ) then
-    raise exception 'unauthorized_guest';
-  end if;
-
-  update public.match_guests
-    set payment_status = 'submitted', updated_at = now()
-    where match_id = p_match_id and guest_id = p_guest_id and payment_status = 'unpaid';
-
-  return jsonb_build_object('status', 'submitted');
-end;
-$$;
-
-grant execute on function public.guest_submit_payment(uuid, text, text) to anon, authenticated;
 
 -- 10. Host confirms (or undoes) a guest payment.
 create or replace function public.confirm_guest_payment(
