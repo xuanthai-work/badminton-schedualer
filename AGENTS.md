@@ -26,6 +26,7 @@ This version has breaking changes — APIs, conventions, and file structure may 
 - Địa điểm của trận chỉ hiện nút mở Google Maps (`MapsLinkButton`), không nhúng hay vẽ bản đồ xem trước (link rút gọn của Google không có tọa độ). Trang trận đã chốt của người chơi không hiện nút này.
 - Tải dữ liệu trang: các truy vấn Supabase độc lập chạy song song bằng `Promise.all`, chỉ nối tiếp khi truy vấn sau cần kết quả của truy vấn trước (mỗi vòng gọi mất khoảng 80–100 ms).
 - Bộ nhớ đệm "hiện ngay, làm mới nền" (`src/lib/cache.ts`, bộ nhớ + localStorage, khóa kèm userId, xóa khi đăng xuất) cho trang chủ, sổ thu tiền và hồ sơ; chỉ đọc cache trong effect để tránh lệch hydration, và lỗi mạng không ghi đè dữ liệu đang hiện.
+- Không dùng `backdrop-filter` cho thẻ nội dung và thanh điều hướng (tốn GPU, giật khi cuộn trên Android tầm trung); `.glass-panel` là nền gần đặc, chỉ lớp phủ modal mới được làm mờ nền.
 
 ## Chuẩn UI
 
