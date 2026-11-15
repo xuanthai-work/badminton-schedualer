@@ -25,6 +25,7 @@ This version has breaking changes — APIs, conventions, and file structure may 
 - Phản hồi xúc giác qua `triggerHaptic` (`src/lib/haptics.ts`) sau thao tác thành công (suy đoán, cần user xác nhận).
 - Địa điểm của trận chỉ hiện nút mở Google Maps (`MapsLinkButton`), không nhúng hay vẽ bản đồ xem trước (link rút gọn của Google không có tọa độ). Trang trận đã chốt của người chơi không hiện nút này.
 - Tải dữ liệu trang: các truy vấn Supabase độc lập chạy song song bằng `Promise.all`, chỉ nối tiếp khi truy vấn sau cần kết quả của truy vấn trước (mỗi vòng gọi mất khoảng 80–100 ms).
+- Bộ nhớ đệm "hiện ngay, làm mới nền" (`src/lib/cache.ts`, bộ nhớ + localStorage, khóa kèm userId, xóa khi đăng xuất) cho trang chủ, sổ thu tiền và hồ sơ; chỉ đọc cache trong effect để tránh lệch hydration, và lỗi mạng không ghi đè dữ liệu đang hiện.
 
 ## Chuẩn UI
 

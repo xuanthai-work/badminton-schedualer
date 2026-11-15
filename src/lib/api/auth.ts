@@ -1,5 +1,6 @@
 import type { User } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabaseClient";
+import { clearCache } from "@/lib/cache";
 
 export async function getSessionUser(): Promise<User | null> {
   const { data } = await supabase.auth.getSession();
@@ -22,6 +23,7 @@ export async function updatePassword(password: string): Promise<void> {
 }
 
 export async function signOut(): Promise<void> {
+  clearCache();
   await supabase.auth.signOut();
 }
 

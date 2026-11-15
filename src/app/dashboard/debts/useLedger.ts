@@ -7,6 +7,7 @@ import type { LedgerMatch } from "@/lib/types";
 import { getSessionUser } from "@/lib/api/auth";
 import { fetchLedger } from "@/lib/api/ledger";
 import { subscribeToTables } from "@/lib/api/realtime";
+import { readCache, writeCache, clearCache } from "@/lib/cache";
 
 export default function useLedger() {
   const router = useRouter();
@@ -18,21 +19,33 @@ export default function useLedger() {
   const [matches, setMatches] = useState<LedgerMatch[]>([]);
 
   const load = useCallback(async (uid: string) => {
-    setMatches(await fetchLedger(uid));
+    const list = await fetchLedger(uid);
+    setMatches(list);
+    writeCache(`ledger:${uid}`, list);
   }, []);
 
   useEffect(() => {
     const init = async () => {
+      let hadCache = false;
       try {
         const user = await getSessionUser();
         if (!user) {
+          clearCache();
           router.replace("/");
           return;
         }
         setUserId(user.id);
+        const cached = readCache<LedgerMatch[]>(`ledger:${user.id}`);
+        if (cached) {
+          hadCache = true;
+          setMatches(cached);
+          setLoading(false);
+        }
         await load(user.id);
       } catch (err) {
-        setError(err instanceof Error ? err.message : t("ledger.loadError"));
+        if (!hadCache) {
+          setError(err instanceof Error ? err.message : t("ledger.loadError"));
+        }
       } finally {
         setLoading(false);
       }

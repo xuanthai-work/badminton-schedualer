@@ -12,7 +12,8 @@ import {
   Trash2,
   Users,
 } from "lucide-react";
-import { ensureUserProfile } from "@/lib/userProfile";
+import { ensureUserProfile, type UserSummary } from "@/lib/userProfile";
+import { readCache, writeCache, clearCache } from "@/lib/cache";
 import { useI18n } from "@/lib/i18n";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { useToast } from "@/components/ToastProvider";
@@ -53,20 +54,36 @@ export default function DashboardPage() {
   }, [t, toast]);
 
   const loadMatches = useCallback(async (uid: string) => {
-    setMatches(await fetchHostMatches(uid, t("match.untitled")));
+    const list = await fetchHostMatches(uid, t("match.untitled"));
+    setMatches(list);
+    writeCache(`matches:${uid}`, list);
   }, [t]);
 
   useEffect(() => {
     const init = async () => {
+      let hadCache = false;
       try {
         const user = await getSessionUser();
         if (!user) {
+          clearCache();
           router.replace("/");
           return;
         }
 
         const uid = user.id;
         setUserId(uid);
+
+        const cachedMatches = readCache<HostMatchListItem[]>(`matches:${uid}`);
+        const cachedSummary = readCache<UserSummary>(`summary:${uid}`);
+        if (cachedSummary) {
+          if (cachedSummary.name) setDisplayName(cachedSummary.name);
+          setAvatarUrl(cachedSummary.avatarUrl);
+        }
+        if (cachedMatches) {
+          hadCache = true;
+          setMatches(cachedMatches);
+          setLoading(false);
+        }
 
         // Hồ sơ và danh sách trận chỉ cần uid, nên chạy song song (1 vòng thay vì 3).
         const [summary] = await Promise.all([
@@ -77,8 +94,11 @@ export default function DashboardPage() {
           setDisplayName(summary.name);
         }
         setAvatarUrl(summary.avatarUrl);
+        writeCache(`summary:${uid}`, summary);
       } catch (err) {
-        setError(err instanceof Error ? err.message : t("dashboard.loadError"));
+        if (!hadCache) {
+          setError(err instanceof Error ? err.message : t("dashboard.loadError"));
+        }
       } finally {
         setLoading(false);
       }
