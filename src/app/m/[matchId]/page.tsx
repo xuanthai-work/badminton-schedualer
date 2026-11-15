@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { triggerHaptic } from "@/lib/haptics";
-import MapsPreview from "@/components/MapsPreview";
+import MapsLinkButton from "@/components/MapsLinkButton";
 import PullToRefresh from "@/components/PullToRefresh";
 import BillLightbox from "@/components/BillLightbox";
 import PeopleList from "./PeopleList";
@@ -282,7 +282,7 @@ export default function PublicMatchPage() {
 
                 {match.locationUrl && match.status !== "closed" && (
                   <div className="mt-4">
-                    <MapsPreview url={match.locationUrl} />
+                    <MapsLinkButton url={match.locationUrl} />
                   </div>
                 )}
               </section>

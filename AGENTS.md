@@ -23,7 +23,7 @@ This version has breaking changes — APIs, conventions, and file structure may 
 - CSP và security headers khai báo trong `next.config.ts`; nguồn ngoài mới (maps, ảnh, analytics) phải được thêm vào CSP ở đó (suy đoán, cần user xác nhận: nhiều task fix CSP trước đây).
 - UI là PWA dark-theme (neon lime), mobile-first, dùng Tailwind v4 và `lucide-react`; component dùng chung ở `src/components/` (`SelectField`, `DateField`, `TimeField`, `ConfirmProvider`, `ToastProvider`...) thay vì phần tử form thô.
 - Phản hồi xúc giác qua `triggerHaptic` (`src/lib/haptics.ts`) sau thao tác thành công (suy đoán, cần user xác nhận).
-- Bản đồ xem trước (`MapsPreview`) tự vẽ từ ô OpenStreetMap theo tọa độ do `/api/link-preview` bóc từ link Google Maps (không nhúng iframe Google); ô OSM nạp từ `tile.openstreetmap.org` (có trong CSP `img-src`), bắt buộc hiện chữ ghi công "© OpenStreetMap". Chỉ trang trận đang mở hiện bản đồ cho người chơi.
+- Địa điểm của trận chỉ hiện nút mở Google Maps (`MapsLinkButton`), không nhúng hay vẽ bản đồ xem trước (link rút gọn của Google không có tọa độ). Trang trận đã chốt của người chơi không hiện nút này.
 
 ## Chuẩn UI
 

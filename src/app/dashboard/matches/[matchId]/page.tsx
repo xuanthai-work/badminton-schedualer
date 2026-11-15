@@ -18,7 +18,7 @@ import { useI18n } from "@/lib/i18n";
 import { triggerHaptic } from "@/lib/haptics";
 import BottomNav from "@/components/BottomNav";
 import PullToRefresh from "@/components/PullToRefresh";
-import MapsPreview from "@/components/MapsPreview";
+import MapsLinkButton from "@/components/MapsLinkButton";
 import { useConfirm } from "@/components/ConfirmProvider";
 import FeeInput from "@/components/FeeInput";
 import EditMatchPanel from "./EditMatchPanel";
@@ -430,7 +430,7 @@ export default function MatchDetailPage() {
 
                 {match.locationUrl && (
                   <div className="mt-4">
-                    <MapsPreview url={match.locationUrl} />
+                    <MapsLinkButton url={match.locationUrl} />
                   </div>
                 )}
               </section>
