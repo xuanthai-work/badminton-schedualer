@@ -16,8 +16,11 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Collections
 
@@ -33,6 +36,10 @@ class BankNotificationListenerService : NotificationListenerService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var db: TransactionDbHelper
     private lateinit var prefs: Prefs
+    private val syncRequests = Channel<Unit>(Channel.CONFLATED)
+    private var retryJob: Job? = null
+    private var failureCount = 0
+    private var lastCleanupAt = 0L
 
     // Session-level dedup so a group summary + its child aren't recorded twice.
     private val processedKeys = Collections.synchronizedSet(LinkedHashSet<String>())
@@ -49,11 +56,24 @@ class BankNotificationListenerService : NotificationListenerService() {
         prefs = Prefs(this)
         createNotificationChannel()
         startAsForeground()
+        scope.launch { for (request in syncRequests) flushPending() }
         (getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager)
             ?.let { cm -> runCatching { cm.registerDefaultNetworkCallback(networkCallback) } }
     }
 
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        isConnected = true
+        processPending()
+    }
+
+    override fun onListenerDisconnected() {
+        isConnected = false
+        super.onListenerDisconnected()
+    }
+
     override fun onDestroy() {
+        isConnected = false
         (getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager)
             ?.let { cm -> runCatching { cm.unregisterNetworkCallback(networkCallback) } }
         scope.cancel()
@@ -182,36 +202,66 @@ class BankNotificationListenerService : NotificationListenerService() {
 
         val amount = parseAmount(combined)
 
-        db.cleanOldTransactions(7)
-        db.insertTransaction("CAKE", combined, amount)
-        notifyUi()
-        processPending()
+        scope.launch {
+            db.insertTransaction("CAKE", combined, amount)
+            notifyUi()
+            processPending()
+        }
     }
 
     private fun processPending() {
+        syncRequests.trySend(Unit)
+    }
+
+    private suspend fun flushPending() {
+        val now = System.currentTimeMillis()
+        if (now - lastCleanupAt >= CLEANUP_INTERVAL_MS) {
+            db.cleanOldTransactions(7)
+            lastCleanupAt = now
+        }
+
         val url = prefs.webhookUrl
         val secret = prefs.webhookSecret
         if (url.isBlank() || secret.isBlank()) return
 
-        scope.launch {
-            for (tx in db.getPendingTransactions()) {
-                val result = WebhookSender.send(
-                    url = url,
-                    secret = secret,
-                    bank = tx.bank,
-                    amount = tx.amount,
-                    content = tx.content,
-                    transactionId = "BS-${tx.id}-${tx.createdAt}"
-                )
-                when {
-                    result.success -> db.markSynced(tx.id, result.message)
-                    // 4xx (except transient) = permanent rejection, don't retry.
-                    result.statusCode in 400..499 && result.statusCode != 408 ->
-                        db.updateStatus(tx.id, Transaction.STATUS_FAILED, result.message)
-                    else -> db.updateStatus(tx.id, Transaction.STATUS_PENDING, result.message)
+        var hasTransientFailure = false
+        for (tx in db.getPendingTransactions()) {
+            val result = WebhookSender.send(
+                url = url,
+                secret = secret,
+                bank = tx.bank,
+                amount = tx.amount,
+                content = tx.content,
+                transactionId = "BS-${tx.id}-${tx.createdAt}"
+            )
+            when {
+                result.success -> db.markSynced(tx.id, result.message)
+                // 4xx (except transient) = permanent rejection, don't retry.
+                result.statusCode in 400..499 && result.statusCode != 408 ->
+                    db.updateStatus(tx.id, Transaction.STATUS_FAILED, result.message)
+                else -> {
+                    db.updateStatus(tx.id, Transaction.STATUS_PENDING, result.message)
+                    hasTransientFailure = true
+                    if (result.statusCode == 0) {
+                        notifyUi()
+                        break
+                    }
                 }
-                notifyUi()
             }
+            notifyUi()
+        }
+
+        retryJob?.cancel()
+        if (hasTransientFailure) {
+            failureCount++
+            val shift = (failureCount - 1).coerceAtMost(5)
+            val delayMs = (BASE_RETRY_DELAY_MS shl shift).coerceAtMost(MAX_RETRY_DELAY_MS)
+            retryJob = scope.launch {
+                delay(delayMs)
+                processPending()
+            }
+        } else {
+            failureCount = 0
         }
     }
 
@@ -220,8 +270,9 @@ class BankNotificationListenerService : NotificationListenerService() {
     }
 
     /**
-     * Multi-tier amount extraction. Returns 0 (and still syncs) when nothing
-     * matches, so a missing amount never blocks reconciliation.
+     * Multi-tier amount extraction. Returns 0 when nothing matches; the
+     * transaction is still sent so the webhook can reject it and the Host can
+     * confirm manually on the web.
      */
     private fun parseAmount(text: String): Long {
         for (regex in AMOUNT_REGEXES) {
@@ -235,6 +286,10 @@ class BankNotificationListenerService : NotificationListenerService() {
     }
 
     companion object {
+        @Volatile
+        var isConnected = false
+            private set
+
         const val CAKE_PACKAGE = "xyz.be.cake"
         const val CAKE_LEGACY_PACKAGE = "vn.cake.banking"
         private val ALLOWED_PACKAGES = setOf(CAKE_PACKAGE, CAKE_LEGACY_PACKAGE)
@@ -242,6 +297,9 @@ class BankNotificationListenerService : NotificationListenerService() {
         const val ACTION_TX_UPDATE = "com.bsche.banksync.TX_UPDATE"
         const val CHANNEL_ID = "bsche_bank_sync_channel"
         const val SERVICE_NOTIFICATION_ID = 1001
+        private const val CLEANUP_INTERVAL_MS = 24 * 60 * 60 * 1000L
+        private const val BASE_RETRY_DELAY_MS = 30_000L
+        private const val MAX_RETRY_DELAY_MS = 15 * 60 * 1000L
 
         // Tier 1: balance-increase wordings ("+10.000", "vừa tăng 10.000 đ",
         // "nhận được 75.000đ", "ghi có 100,000", "GD: +50.000").

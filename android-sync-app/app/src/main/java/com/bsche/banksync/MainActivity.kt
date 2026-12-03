@@ -217,6 +217,7 @@ class MainActivity : AppCompatActivity() {
      */
     private fun rebindNotificationService() {
         if (!isNotificationAccessGranted()) return
+        if (BankNotificationListenerService.isConnected) return
         val component = ComponentName(this, BankNotificationListenerService::class.java)
         packageManager.setComponentEnabledSetting(
             component,
