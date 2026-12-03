@@ -125,6 +125,31 @@ export async function POST(request: Request) {
     });
   }
 
+  // ---- Verify the amount --------------------------------------------------
+  const { data: expense, error: expenseError } = await admin
+    .from("expenses")
+    .select("fee_per_person")
+    .eq("match_id", matchedMatch.id)
+    .maybeSingle();
+
+  if (expenseError) {
+    return Response.json({ error: expenseError.message }, { status: 500 });
+  }
+  if (!expense) {
+    return Response.json({ error: "Match is not settled yet" }, { status: 409 });
+  }
+
+  // Same rounding as the VietQR amount in GuestPayment.tsx.
+  const amountDue = Math.round(Number(expense.fee_per_person));
+  const amountPaid = Number(body.amount);
+
+  if (!Number.isFinite(amountPaid) || amountPaid <= 0 || amountPaid < amountDue) {
+    return Response.json(
+      { error: "Insufficient or missing amount", amountDue, amountPaid: body.amount ?? null },
+      { status: 422 }
+    );
+  }
+
   // ---- Confirm the payment ------------------------------------------------
   const { error: updateError } = await admin
     .from("match_guests")

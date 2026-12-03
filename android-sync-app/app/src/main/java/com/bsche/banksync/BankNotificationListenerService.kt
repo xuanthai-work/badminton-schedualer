@@ -22,11 +22,11 @@ import kotlinx.coroutines.launch
 import java.util.Collections
 
 /**
- * Listens to system notifications and keeps any that carry a BSche transfer
- * code ("BSCHEL" / legacy "BS "). Runs as a foreground service with a
- * persistent notification so MIUI / HyperOS / Android 8-14+ don't kill or
- * unbind it in the background. Queues matches offline and syncs them to the
- * webhook — retrying automatically whenever connectivity returns.
+ * Listens to CAKE app notifications and keeps any that carry a BSche transfer
+ * code ("BSCHEL"). Runs as a foreground service with a persistent notification
+ * so MIUI / HyperOS / Android 8-14+ don't kill or unbind it in the background.
+ * Queues matches offline and syncs them to the webhook — retrying
+ * automatically whenever connectivity returns.
  */
 class BankNotificationListenerService : NotificationListenerService() {
 
@@ -119,8 +119,9 @@ class BankNotificationListenerService : NotificationListenerService() {
     // ---- Notification handling --------------------------------------------
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
-        val notification = sbn?.notification ?: return
-        val pkg = sbn.packageName ?: return
+        val pkg = sbn?.packageName ?: return
+        if (pkg !in ALLOWED_PACKAGES) return
+        val notification = sbn.notification ?: return
 
         val combined = extractText(notification)
         processNotificationText(pkg, combined)
@@ -164,10 +165,7 @@ class BankNotificationListenerService : NotificationListenerService() {
         val combined = text.trim()
         if (combined.isEmpty()) return
 
-        val hasMarker =
-            combined.contains(BSCHEL_MARKER, ignoreCase = true) ||
-                combined.contains(BS_MARKER, ignoreCase = true)
-        if (!hasMarker) return
+        if (!combined.contains(BSCHEL_MARKER, ignoreCase = true)) return
 
         val dedupKey = "$pkg|${combined.hashCode()}"
         synchronized(processedKeys) {
@@ -183,10 +181,9 @@ class BankNotificationListenerService : NotificationListenerService() {
         }
 
         val amount = parseAmount(combined)
-        val bank = bankLabelFor(pkg)
 
         db.cleanOldTransactions(7)
-        db.insertTransaction(bank, combined, amount)
+        db.insertTransaction("CAKE", combined, amount)
         notifyUi()
         processPending()
     }
@@ -222,20 +219,6 @@ class BankNotificationListenerService : NotificationListenerService() {
         sendBroadcast(Intent(ACTION_TX_UPDATE).setPackage(packageName))
     }
 
-    private fun bankLabelFor(pkg: String): String = when (pkg) {
-        CAKE_PACKAGE, CAKE_LEGACY_PACKAGE -> "CAKE"
-        "com.VCB" -> "VCB"
-        "com.mbmobile" -> "MB"
-        "com.techcombank.mobilebanking" -> "TCB"
-        "com.tpb.mb.gprsandroid" -> "TPB"
-        "com.vnpay.vpbankonline", "com.vpbank.vpbank" -> "VPB"
-        "com.acb.acbpluss", "vn.acb.acbpluss" -> "ACB"
-        "com.bidv" -> "BIDV"
-        "com.vietinbank.ipay" -> "VTB"
-        "io.lifestyle.timo" -> "TIMO"
-        else -> "BANK"
-    }
-
     /**
      * Multi-tier amount extraction. Returns 0 (and still syncs) when nothing
      * matches, so a missing amount never blocks reconciliation.
@@ -254,9 +237,8 @@ class BankNotificationListenerService : NotificationListenerService() {
     companion object {
         const val CAKE_PACKAGE = "xyz.be.cake"
         const val CAKE_LEGACY_PACKAGE = "vn.cake.banking"
-        const val TEST_PACKAGE = "com.bsche.banksync"
+        private val ALLOWED_PACKAGES = setOf(CAKE_PACKAGE, CAKE_LEGACY_PACKAGE)
         const val BSCHEL_MARKER = "BSCHEL"
-        const val BS_MARKER = "BS "
         const val ACTION_TX_UPDATE = "com.bsche.banksync.TX_UPDATE"
         const val CHANNEL_ID = "bsche_bank_sync_channel"
         const val SERVICE_NOTIFICATION_ID = 1001

@@ -97,3 +97,4 @@ Thư mục lưu trữ tài liệu kỹ thuật và lịch sử các task đã ho
 | TASK-86 | Tăng Tốc: Giảm Tải `useMyDebts` (Ghi Nhớ Trận Xong Hẳn, Giới Hạn Số Trận, Chống Tải Lại Dồn Dập) | 2026-11-15 | **PASS** | [lighter-my-debts.md](file:///D:/work/Stuff/badminton-schedualer/docs/tasks/lighter-my-debts.md) |
 | TASK-87 | Tăng Tốc: Bỏ `backdrop-filter` Khỏi Thẻ Nội Dung Và Thanh Điều Hướng Dưới | 2026-11-15 | **PASS** | [drop-card-backdrop-blur.md](file:///D:/work/Stuff/badminton-schedualer/docs/tasks/drop-card-backdrop-blur.md) |
 | TASK-88 | Chuyển Hai Script SQL Cũ Tham Chiếu `guest_secret` Vào `supabase/archive/` | 2026-11-15 | **PASS** | [archive-old-guest-sql.md](file:///D:/work/Stuff/badminton-schedualer/docs/tasks/archive-old-guest-sql.md) |
+| TASK-89 | Chống Xác Nhận Thanh Toán Giả: Chỉ Nhận Thông Báo CAKE, Webhook Kiểm Số Tiền | 2026-12-03 | **PASS** | [reject-fake-payment-confirm.md](file:///D:/work/Stuff/badminton-schedualer/docs/tasks/reject-fake-payment-confirm.md) |
